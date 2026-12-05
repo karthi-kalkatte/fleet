@@ -1,8 +1,12 @@
-'use client';
+"use client";
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
-import type { AdminUser } from '@/lib/server/auth';
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import type { AdminUser } from "@/lib/server/auth";
+import {
+  DataTable, EmptyState, ErrorBanner, Field, Modal, PageHeader, Paginator, Pill, SearchInput,
+  Skeleton, StatTile, SvgIcon, inputClass, primaryButton, ghostButton, headerButton, usePagination,
+} from "@/components/ui";
 
 type Driver = {
   id: string;
@@ -11,7 +15,7 @@ type Driver = {
   licenseExpiry: string;
   emergencyContact: string | null;
   address: string | null;
-  status: 'ACTIVE' | 'INACTIVE' | 'SUSPENDED';
+  status: "ACTIVE" | "INACTIVE" | "SUSPENDED";
   createdAt: string;
   user: {
     id: string;
@@ -29,49 +33,36 @@ type DriverForm = {
   licenseExpiry: string;
   emergencyContact: string;
   address: string;
-  status: Driver['status'];
+  status: Driver["status"];
 };
 
 const emptyForm: DriverForm = {
-  name: '',
-  phone: '',
-  employeeCode: '',
-  licenseNumber: '',
-  licenseExpiry: '',
-  emergencyContact: '',
-  address: '',
-  status: 'ACTIVE',
+  name: "",
+  phone: "",
+  employeeCode: "",
+  licenseNumber: "",
+  licenseExpiry: "",
+  emergencyContact: "",
+  address: "",
+  status: "ACTIVE",
 };
 
-const inputClass =
-  'mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100';
-
-function statusStyle(status: string) {
-  if (status === 'ACTIVE') return 'bg-emerald-50 text-emerald-700';
-  if (status === 'INACTIVE') return 'bg-slate-100 text-slate-600';
-  return 'bg-red-50 text-red-700';
-}
-
 function getErrorMessage(body: unknown): string {
-  if (
-    body &&
-    typeof body === 'object' &&
-    'message' in body
-  ) {
+  if (body && typeof body === "object" && "message" in body) {
     const message = (body as { message: unknown }).message;
-    return Array.isArray(message) ? message.join(', ') : String(message);
+    return Array.isArray(message) ? message.join(", ") : String(message);
   }
 
-  return 'Something went wrong. Please try again.';
+  return "Something went wrong. Please try again.";
 }
 
-async function apiRequest(path: string, method = 'GET', body?: unknown) {
+async function apiRequest(path: string, method = "GET", body?: unknown) {
   const response = await fetch(`/api/backend/${path}`, {
     method,
-    cache: 'no-store',
+    cache: "no-store",
     ...(body !== undefined
       ? {
-          headers: { 'Content-Type': 'application/json' },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         }
       : {}),
@@ -86,32 +77,35 @@ async function apiRequest(path: string, method = 'GET', body?: unknown) {
   return result;
 }
 
+
+
 export default function DriversClient({ user }: { user: AdminUser }) {
+  const router = useRouter();
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState('ALL');
+  const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("ALL");
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Driver | null>(null);
   const [form, setForm] = useState<DriverForm>(emptyForm);
   const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState('');
+  const [formError, setFormError] = useState("");
 
   const loadDrivers = useCallback(async () => {
-    setError('');
+    setError("");
 
     try {
-      const result = await apiRequest('drivers');
+      const result = await apiRequest("drivers");
       const rows = Array.isArray(result) ? result : result?.data;
 
       if (!Array.isArray(rows)) {
-        throw new Error('Unexpected response from the drivers API.');
+        throw new Error("Unexpected response from the drivers API.");
       }
 
       setDrivers(rows);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load drivers.');
+      setError(err instanceof Error ? err.message : "Unable to load drivers.");
     } finally {
       setLoading(false);
     }
@@ -133,7 +127,7 @@ export default function DriversClient({ user }: { user: AdminUser }) {
     const query = search.trim().toLowerCase();
 
     return drivers.filter((driver) => {
-      const matchesStatus = filter === 'ALL' || driver.status === filter;
+      const matchesStatus = filter === "ALL" || driver.status === filter;
 
       const matchesSearch =
         !query ||
@@ -147,11 +141,12 @@ export default function DriversClient({ user }: { user: AdminUser }) {
       return matchesStatus && matchesSearch;
     });
   }, [drivers, search, filter]);
+  const driverPage = usePagination(filteredDrivers, 25);
 
   function openCreate() {
     setEditing(null);
     setForm(emptyForm);
-    setFormError('');
+    setFormError("");
     setModalOpen(true);
   }
 
@@ -163,11 +158,11 @@ export default function DriversClient({ user }: { user: AdminUser }) {
       employeeCode: driver.employeeCode,
       licenseNumber: driver.licenseNumber,
       licenseExpiry: driver.licenseExpiry.slice(0, 10),
-      emergencyContact: driver.emergencyContact || '',
-      address: driver.address || '',
+      emergencyContact: driver.emergencyContact || "",
+      address: driver.address || "",
       status: driver.status,
     });
-    setFormError('');
+    setFormError("");
     setModalOpen(true);
   }
 
@@ -180,15 +175,18 @@ export default function DriversClient({ user }: { user: AdminUser }) {
 
   async function saveDriver(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setFormError('');
+    setFormError("");
 
     if (!/^[6-9]\d{9}$/.test(form.phone)) {
-      setFormError('Enter a valid 10-digit Indian mobile number.');
+      setFormError("Enter a valid 10-digit Indian mobile number.");
       return;
     }
 
-    if (!form.licenseExpiry || form.licenseExpiry < new Date().toISOString().slice(0, 10)) {
-      setFormError('Licence expiry must be today or a future date.');
+    if (
+      !form.licenseExpiry ||
+      form.licenseExpiry < new Date().toISOString().slice(0, 10)
+    ) {
+      setFormError("Licence expiry must be today or a future date.");
       return;
     }
 
@@ -200,84 +198,106 @@ export default function DriversClient({ user }: { user: AdminUser }) {
         phone: form.phone.trim(),
         employeeCode: form.employeeCode.trim(),
         licenseNumber: form.licenseNumber.trim(),
-        licenseExpiry: new Date(`${form.licenseExpiry}T00:00:00.000Z`).toISOString(),
+        licenseExpiry: new Date(
+          `${form.licenseExpiry}T00:00:00.000Z`,
+        ).toISOString(),
         emergencyContact: form.emergencyContact.trim() || undefined,
         address: form.address.trim() || undefined,
         ...(editing ? { status: form.status } : {}),
       };
 
       if (editing) {
-        await apiRequest(`drivers/${editing.id}`, 'PATCH', payload);
+        await apiRequest(`drivers/${editing.id}`, "PATCH", payload);
       } else {
-        await apiRequest('drivers', 'POST', payload);
+        await apiRequest("drivers", "POST", payload);
       }
 
       setModalOpen(false);
       await loadDrivers();
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Unable to save driver.');
+      setFormError(
+        err instanceof Error ? err.message : "Unable to save driver.",
+      );
     } finally {
       setSaving(false);
     }
   }
 
-  const activeCount = drivers.filter((driver) => driver.status === 'ACTIVE').length;
-  const inactiveCount = drivers.filter((driver) => driver.status === 'INACTIVE').length;
-  const suspendedCount = drivers.filter((driver) => driver.status === 'SUSPENDED').length;
+  const activeCount = drivers.filter(
+    (driver) => driver.status === "ACTIVE",
+  ).length;
+  const inactiveCount = drivers.filter(
+    (driver) => driver.status === "INACTIVE",
+  ).length;
+  const suspendedCount = drivers.filter(
+    (driver) => driver.status === "SUSPENDED",
+  ).length;
+
+  const driverIcon = <SvgIcon paths={["M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2", "M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8", "M20 8v6", "M23 11h-6"]} />;
 
   return (
-    <main className="min-h-screen bg-slate-50">
-      <header className="flex min-h-20 items-center justify-between border-b border-slate-200 bg-white px-5 sm:px-8">
-        <div>
-          <Link href="/dashboard" className="text-xs font-medium text-blue-600 hover:underline">
-            ← Dashboard
-          </Link>
-          <h1 className="mt-1 text-xl font-bold text-slate-900">Drivers</h1>
-        </div>
-        <div className="flex items-center gap-3">
-          <span className="hidden text-sm text-slate-500 sm:block">{user.name}</span>
-          <button
-            onClick={openCreate}
-            className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
-          >
+    <section className="ft-page-enter mx-auto max-w-[1500px] space-y-6 px-4 py-6 sm:px-7 lg:px-8">
+      <PageHeader
+        eyebrow="Fleet operations"
+        title="Driver management"
+        description="Your people, their credentials and fleet assignments in one place."
+        icon={driverIcon}
+        action={
+          <button onClick={openCreate} className={headerButton}>
             + Add driver
           </button>
-        </div>
-      </header>
+        }
+      />
 
-      <section className="mx-auto max-w-[1400px] px-5 py-8 sm:px-8">
-        <div className="mb-7">
-          <h2 className="text-2xl font-bold text-slate-900">Driver management</h2>
-          <p className="mt-1 text-sm text-slate-500">
-            Manage driver profiles, contact details and licence information.
-          </p>
-        </div>
+      <ErrorBanner message={error} onRetry={() => void loadDrivers()} />
 
-        <div className="mb-6 grid gap-4 sm:grid-cols-3">
-          {[
-            ['Total drivers', drivers.length, 'text-slate-900'],
-            ['Active', activeCount, 'text-emerald-700'],
-            ['Inactive / Suspended', inactiveCount + suspendedCount, 'text-amber-700'],
-          ].map(([label, value, color]) => (
-            <div key={String(label)} className="rounded-xl border border-slate-200 bg-white p-5">
-              <p className="text-sm text-slate-500">{label}</p>
-              <p className={`mt-2 text-3xl font-bold ${color}`}>{value}</p>
-            </div>
-          ))}
-        </div>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatTile
+          label="Total drivers"
+          value={drivers.length}
+          hint="Registered in your fleet"
+          icon={<SvgIcon paths={["M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2", "M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8", "M22 21v-2a4 4 0 0 0-3-3.9", "M16 3.1a4 4 0 0 1 0 7.8"]} />}
+        />
+        <StatTile
+          label="Active drivers"
+          value={activeCount}
+          tone="green"
+          hint="Available driver profiles"
+          icon={<SvgIcon paths={["M20 6 9 17l-5-5"]} />}
+        />
+        <StatTile
+          label="Inactive drivers"
+          value={inactiveCount}
+          tone="violet"
+          hint="Currently not active"
+          icon={<SvgIcon paths={["M20 21a8 8 0 0 0-16 0", "M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8"]} />}
+        />
+        <StatTile
+          label="Suspended"
+          value={suspendedCount}
+          tone="amber"
+          hint="Require administrator review"
+          icon={<SvgIcon paths={["M12 9v4", "M12 17h.01", "M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20h15.8a2 2 0 0 0 1.7-2.5L13.7 3.9a2 2 0 0 0-3.4 0z"]} />}
+        />
+      </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white">
-          <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
-            <input
+      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4 sm:p-5">
+          <div>
+            <h2 className="font-bold text-slate-900">Driver directory</h2>
+            <p className="mt-0.5 text-xs text-slate-400">Search and manage registered drivers</p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <SearchInput
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search name, phone, employee code or licence..."
-              className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-blue-500 sm:max-w-md"
+              onChange={setSearch}
+              placeholder="Name, phone, employee code…"
+              className="w-full sm:w-[300px]"
             />
             <select
               value={filter}
-              onChange={(event) => setFilter(event.target.value)}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm"
+              onChange={(e) => setFilter(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
             >
               <option value="ALL">All statuses</option>
               <option value="ACTIVE">Active</option>
@@ -285,173 +305,129 @@ export default function DriversClient({ user }: { user: AdminUser }) {
               <option value="SUSPENDED">Suspended</option>
             </select>
           </div>
-
-          {error && (
-            <div className="m-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-              {error}
-              <button onClick={() => void loadDrivers()} className="ml-2 font-semibold underline">
-                Retry
-              </button>
-            </div>
-          )}
-
-          {loading ? (
-            <div className="p-12 text-center text-sm text-slate-500">Loading drivers...</div>
-          ) : filteredDrivers.length === 0 ? (
-            <div className="p-12 text-center">
-              <p className="font-semibold text-slate-700">
-                {drivers.length === 0 ? 'No drivers added yet' : 'No matching drivers'}
-              </p>
-              <p className="mt-2 text-sm text-slate-500">
-                {drivers.length === 0
-                  ? 'Add your first driver to get started.'
-                  : 'Try changing your search or status filter.'}
-              </p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-                  <tr>
-                    <th className="px-5 py-4">Driver</th>
-                    <th className="px-5 py-4">Employee code</th>
-                    <th className="px-5 py-4">Licence number</th>
-                    <th className="px-5 py-4">Licence expiry</th>
-                    <th className="px-5 py-4">Status</th>
-                    <th className="px-5 py-4 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredDrivers.map((driver) => (
-                    <tr key={driver.id} className="hover:bg-slate-50">
-                      <td className="whitespace-nowrap px-5 py-4">
-                        <p className="font-semibold text-slate-900">{driver.user.name}</p>
-                        <p className="mt-1 text-xs text-slate-500">{driver.user.phone}</p>
-                      </td>
-                      <td className="whitespace-nowrap px-5 py-4 text-slate-700">{driver.employeeCode}</td>
-                      <td className="whitespace-nowrap px-5 py-4 text-slate-700">{driver.licenseNumber}</td>
-                      <td className="whitespace-nowrap px-5 py-4 text-slate-600">
-                        {new Intl.DateTimeFormat('en-IN', {
-                          day: '2-digit',
-                          month: 'short',
-                          year: 'numeric',
-                        }).format(new Date(driver.licenseExpiry))}
-                      </td>
-                      <td className="whitespace-nowrap px-5 py-4">
-                        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusStyle(driver.status)}`}>
-                          {driver.status}
-                        </span>
-                      </td>
-                      <td className="whitespace-nowrap px-5 py-4 text-right">
-                        <button
-                          onClick={() => openEdit(driver)}
-                          className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                        >
-                          Edit
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          <div className="border-t border-slate-100 px-5 py-4 text-xs text-slate-400">
-            Showing {filteredDrivers.length} of {drivers.length} drivers
-          </div>
         </div>
-      </section>
+
+        {loading ? (
+          <div className="space-y-3 p-6">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-14" />)}</div>
+        ) : filteredDrivers.length === 0 ? (
+          <EmptyState
+            title={drivers.length === 0 ? "Driver directory is empty" : "No matching drivers"}
+            hint={drivers.length === 0 ? "Add your first driver to start building your fleet team." : "Try another search term or change the status filter."}
+            action={drivers.length === 0 ? <button onClick={openCreate} className={primaryButton}>+ Add first driver</button> : undefined}
+            icon={<SvgIcon paths={["M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2", "M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8"]} size={22} />}
+          />
+        ) : (
+          <DataTable head={["Driver", "Employee ID", "Licence", "Expiry", "Status", ""]}>
+            {driverPage.slice.map((driver) => {
+              const expiry = new Date(driver.licenseExpiry);
+              const daysUntilExpiry = Math.ceil((expiry.getTime() - new Date().setHours(0, 0, 0, 0)) / 86400000);
+              const expiryWarning = daysUntilExpiry <= 30;
+              const initials = driver.user.name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join("").toUpperCase();
+              return (
+                <tr key={driver.id} onClick={() => router.push(`/dashboard/drivers/${driver.id}`)} className="cursor-pointer transition hover:bg-blue-50/40">
+                  <td className="px-5 py-4 sm:pl-6">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-100 to-indigo-100 text-xs font-bold text-blue-700 ring-1 ring-blue-200/60">
+                        {initials || "DR"}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900">{driver.user.name}</p>
+                        <p className="mt-0.5 text-xs text-slate-400">{driver.user.phone}</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-5 py-4">
+                    <span className="rounded-lg bg-slate-100 px-2 py-1 font-mono text-xs font-semibold text-slate-600">{driver.employeeCode}</span>
+                  </td>
+                  <td className="px-5 py-4 font-medium text-slate-700">{driver.licenseNumber}</td>
+                  <td className="px-5 py-4">
+                    <p className={`text-xs font-semibold ${expiryWarning ? "text-amber-700" : "text-slate-600"}`}>
+                      {expiry.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+                    </p>
+                    {expiryWarning && (
+                      <p className="mt-0.5 text-[10px] font-medium text-amber-500">{daysUntilExpiry < 0 ? "Expired" : `${daysUntilExpiry}d remaining`}</p>
+                    )}
+                  </td>
+                  <td className="px-5 py-4">
+                    <Pill
+                      tone={driver.status === "ACTIVE" ? "green" : driver.status === "SUSPENDED" ? "red" : "slate"}
+                      dot
+                    >
+                      {driver.status}
+                    </Pill>
+                  </td>
+                  <td className="px-5 py-4 sm:pr-6">
+                    <div className="flex justify-end gap-2 whitespace-nowrap">
+                      <button
+                        onClick={(e) => { e.stopPropagation(); openEdit(driver); }}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50"
+                      >
+                        Edit
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </DataTable>
+        )}
+
+        <Paginator page={driverPage.page} totalPages={driverPage.totalPages} total={driverPage.total} pageSize={25} onPage={driverPage.setPage} />
+      </div>
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4">
-          <div className="my-auto w-full max-w-2xl rounded-2xl bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-100 p-5">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">
-                  {editing ? 'Edit driver' : 'Add driver'}
-                </h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  Enter the driver profile details below.
-                </p>
-              </div>
-              <button
-                onClick={() => setModalOpen(false)}
-                className="rounded-lg px-3 py-2 text-slate-500 hover:bg-slate-100"
-                aria-label="Close"
-              >
-                ✕
+        <Modal
+          wide
+          title={editing ? "Edit driver profile" : "Add a new driver"}
+          subtitle="Driver identity, contact and licence information"
+          onClose={() => setModalOpen(false)}
+          icon={<SvgIcon paths={editing ? ["M12 20h9", "M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"] : ["M20 21a8 8 0 0 0-16 0", "M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8"]} />}
+          footer={
+            <>
+              <button type="button" onClick={() => setModalOpen(false)} className={ghostButton}>Cancel</button>
+              <button type="submit" form="driver-form" disabled={saving} className={primaryButton}>
+                {saving ? "Saving…" : editing ? "Save changes" : "Create driver"}
               </button>
-            </div>
-
-            <form onSubmit={saveDriver} className="space-y-5 p-5">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className="text-sm font-medium text-slate-700">
-                  Full name *
-                  <input required maxLength={100} value={form.name} onChange={(e) => updateField('name', e.target.value)} className={inputClass} />
-                </label>
-                <label className="text-sm font-medium text-slate-700">
-                  Mobile number *
-                  <input required inputMode="numeric" pattern="[6-9][0-9]{9}" maxLength={10} value={form.phone} onChange={(e) => updateField('phone', e.target.value)} className={inputClass} />
-                </label>
-                <label className="text-sm font-medium text-slate-700">
-                  Employee code *
-                  <input required maxLength={50} value={form.employeeCode} onChange={(e) => updateField('employeeCode', e.target.value)} className={inputClass} />
-                </label>
-                <label className="text-sm font-medium text-slate-700">
-                  Licence number *
-                  <input required maxLength={50} value={form.licenseNumber} onChange={(e) => updateField('licenseNumber', e.target.value)} className={inputClass} />
-                </label>
-                <label className="text-sm font-medium text-slate-700">
-                  Licence expiry *
-                  <input required type="date" value={form.licenseExpiry} onChange={(e) => updateField('licenseExpiry', e.target.value)} className={inputClass} />
-                </label>
-                <label className="text-sm font-medium text-slate-700">
-                  Emergency contact
-                  <input maxLength={20} value={form.emergencyContact} onChange={(e) => updateField('emergencyContact', e.target.value)} className={inputClass} />
-                </label>
-                {editing && (
-                  <label className="text-sm font-medium text-slate-700">
-                    Driver status
-                    <select value={form.status} onChange={(e) => updateField('status', e.target.value as Driver['status'])} className={inputClass}>
-                      <option value="ACTIVE">Active</option>
-                      <option value="INACTIVE">Inactive</option>
-                      <option value="SUSPENDED">Suspended</option>
-                    </select>
-                  </label>
-                )}
-                <label className="text-sm font-medium text-slate-700 sm:col-span-2">
-                  Address
-                  <textarea rows={3} maxLength={500} value={form.address} onChange={(e) => updateField('address', e.target.value)} className={inputClass} />
-                </label>
-              </div>
-
-              {formError && (
-                <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                  {formError}
-                </div>
+            </>
+          }
+        >
+          <form id="driver-form" onSubmit={saveDriver} className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Full name *">
+                <input required maxLength={100} value={form.name} onChange={(e) => updateField("name", e.target.value)} className={inputClass} />
+              </Field>
+              <Field label="Mobile number *">
+                <input required inputMode="numeric" pattern="[6-9][0-9]{9}" maxLength={10} value={form.phone} onChange={(e) => updateField("phone", e.target.value)} className={inputClass} />
+              </Field>
+              <Field label="Employee code *">
+                <input required maxLength={50} value={form.employeeCode} onChange={(e) => updateField("employeeCode", e.target.value)} className={inputClass} />
+              </Field>
+              <Field label="Licence number *">
+                <input required maxLength={50} value={form.licenseNumber} onChange={(e) => updateField("licenseNumber", e.target.value)} className={inputClass} />
+              </Field>
+              <Field label="Licence expiry *">
+                <input required type="date" value={form.licenseExpiry} onChange={(e) => updateField("licenseExpiry", e.target.value)} className={inputClass} />
+              </Field>
+              <Field label="Emergency contact">
+                <input maxLength={20} value={form.emergencyContact} onChange={(e) => updateField("emergencyContact", e.target.value)} className={inputClass} />
+              </Field>
+              {editing && (
+                <Field label="Driver status">
+                  <select value={form.status} onChange={(e) => updateField("status", e.target.value as Driver["status"])} className={inputClass}>
+                    <option value="ACTIVE">Active</option>
+                    <option value="INACTIVE">Inactive</option>
+                    <option value="SUSPENDED">Suspended</option>
+                  </select>
+                </Field>
               )}
-
-              <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-                >
-                  {saving ? 'Saving...' : editing ? 'Save changes' : 'Create driver'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+              <Field label="Address" className="sm:col-span-2">
+                <textarea rows={3} maxLength={500} value={form.address} onChange={(e) => updateField("address", e.target.value)} className={inputClass} />
+              </Field>
+            </div>
+            <ErrorBanner message={formError} />
+          </form>
+        </Modal>
       )}
-    </main>
+    </section>
   );
 }

@@ -1,0 +1,56 @@
+{
+  "name": "FleetTrack Vendor",
+  "short_name": "FT Vendor",
+  "description": "FleetTrack vendor portal — manage your bookings, track shipments, and view invoices.",
+  "start_url": "/vendor",
+  "scope": "/vendor",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0a2540",
+  "theme_color": "#0a2540",
+  "categories": ["business", "logistics"],
+  "icons": [
+    {
+      "src": "/icons/icon-vendor.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-vendor.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "My Bookings",
+      "short_name": "Bookings",
+      "description": "View all your bookings",
+      "url": "/vendor/trips",
+      "icons": [{ "src": "/icons/icon-vendor.svg", "sizes": "any" }]
+    },
+    {
+      "name": "Available Loads",
+      "short_name": "Loads",
+      "description": "Browse and bid on available loads",
+      "url": "/vendor/marketplace",
+      "icons": [{ "src": "/icons/icon-vendor.svg", "sizes": "any" }]
+    },
+    {
+      "name": "Invoices",
+      "short_name": "Invoices",
+      "description": "View payments and invoices",
+      "url": "/vendor/payments",
+      "icons": [{ "src": "/icons/icon-vendor.svg", "sizes": "any" }]
+    },
+    {
+      "name": "Track Shipment",
+      "short_name": "Track",
+      "description": "Live tracking for active shipments",
+      "url": "/vendor/tracking",
+      "icons": [{ "src": "/icons/icon-vendor.svg", "sizes": "any" }]
+    }
+  ]
+}

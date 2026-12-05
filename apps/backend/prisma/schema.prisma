@@ -1,0 +1,1232 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+enum TripUpdateType {
+  WAITING_FOR_FUEL
+  WAITING_FOR_LOAD
+  WAITING_FOR_UNLOAD
+  TRIP_DELAYED
+  ADDITIONAL_DETAILS
+  BREAKDOWN
+  ACCIDENT
+  ROUTE_DIVERSION
+  DELIVERY_ISSUE
+}
+
+model FuelEntry {
+  id              String          @id @default(uuid()) @db.Uuid
+  tripId          String          @db.Uuid
+  driverId        String          @db.Uuid
+  vehicleId       String          @db.Uuid
+  submittedById   String          @db.Uuid
+  approvedById    String?         @db.Uuid
+  volumeLiters    Decimal         @db.Decimal(10, 3)
+  unitPrice       Decimal         @db.Decimal(12, 2)
+  totalCost       Decimal         @db.Decimal(12, 2)
+  fuelStation     String?
+  odometer        Decimal?        @db.Decimal(12, 2)
+  receiptKey      String?
+  isFullTank      Boolean         @default(false)
+  status          FuelEntryStatus @default(PENDING)
+  approvedAt      DateTime?
+  rejectionReason String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  trip        Trip          @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  driver      DriverProfile @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  vehicle     Vehicle       @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  submittedBy User          @relation("FuelEntrySubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
+  approvedBy  User?         @relation("FuelEntryApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@index([tripId, createdAt])
+  @@index([vehicleId, status, odometer])
+  @@index([status, createdAt])
+}
+
+model DriverCompensation {
+  id              String            @id @default(uuid()) @db.Uuid
+  driverId        String            @db.Uuid
+  basis           CompensationBasis
+  dailyWageMethod DailyWageMethod?
+  amount          Decimal           @db.Decimal(12, 2)
+  currency        String            @default("INR")
+  effectiveFrom   DateTime          @db.Date
+  createdById     String            @db.Uuid
+  createdAt       DateTime          @default(now())
+
+  driver         DriverProfile  @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  createdBy      User           @relation("CompensationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  payrollEntries PayrollEntry[]
+
+  @@unique([driverId, effectiveFrom])
+}
+
+model DriverAttendance {
+  id             String           @id @default(uuid()) @db.Uuid
+  driverId       String           @db.Uuid
+  attendanceDate DateTime         @db.Date
+  status         AttendanceStatus
+  checkInAt      DateTime?
+  checkOutAt     DateTime?
+  note           String?
+  markedById     String           @db.Uuid
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  driver   DriverProfile @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  markedBy User          @relation("AttendanceMarker", fields: [markedById], references: [id], onDelete: Restrict)
+
+  @@unique([driverId, attendanceDate])
+  @@index([attendanceDate, status])
+}
+
+model LeaveRequest {
+  id           String             @id @default(uuid()) @db.Uuid
+  driverId     String             @db.Uuid
+  startDate    DateTime           @db.Date
+  endDate      DateTime           @db.Date
+  reason       String
+  status       LeaveRequestStatus @default(PENDING)
+  reviewReason String?
+  reviewedById String?            @db.Uuid
+  reviewedAt   DateTime?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  driver     DriverProfile @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  reviewedBy User?         @relation("LeaveRequestReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([driverId, startDate, status])
+  @@index([status, createdAt])
+}
+
+model MaintenanceRecord {
+  id              String            @id @default(uuid()) @db.Uuid
+  vehicleId       String            @db.Uuid
+  createdById     String            @db.Uuid
+  type            MaintenanceType
+  title           String
+  description     String?
+  vendor          String?
+  status          MaintenanceStatus @default(SCHEDULED)
+  scheduledAt     DateTime?         @db.Date
+  dueOdometer     Decimal?          @db.Decimal(12, 2)
+  completedAt     DateTime?
+  odometer        Decimal?          @db.Decimal(12, 2)
+  cost            Decimal?          @db.Decimal(12, 2)
+  nextDueAt       DateTime?         @db.Date
+  nextDueOdometer Decimal?          @db.Decimal(12, 2)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  vehicle   Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  createdBy User    @relation("MaintenanceRecordCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([vehicleId, status, scheduledAt])
+  @@index([status, scheduledAt])
+  @@index([dueOdometer])
+}
+
+model PayrollPeriod {
+  id           String              @id @default(uuid()) @db.Uuid
+  year         Int
+  month        Int
+  status       PayrollPeriodStatus @default(DRAFT)
+  createdById  String              @db.Uuid
+  approvedById String?             @db.Uuid
+  approvedAt   DateTime?
+  lockedById   String?             @db.Uuid
+  lockedAt     DateTime?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  entries     PayrollEntry[]
+  adjustments PayrollAdjustment[]
+  createdBy   User                @relation("PayrollPeriodCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy  User?               @relation("PayrollPeriodApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  lockedBy    User?               @relation("PayrollPeriodLocker", fields: [lockedById], references: [id], onDelete: SetNull)
+
+  @@unique([year, month])
+  @@index([status, year, month])
+}
+
+model PayrollEntry {
+  id                     String   @id @default(uuid()) @db.Uuid
+  payrollPeriodId        String   @db.Uuid
+  driverId               String   @db.Uuid
+  compensationId         String   @db.Uuid
+  fullDays               Decimal  @default(0) @db.Decimal(8, 2)
+  halfDays               Int      @default(0)
+  completedTrips         Int      @default(0)
+  baseAmount             Decimal  @db.Decimal(12, 2)
+  incentiveAmount        Decimal  @default(0) @db.Decimal(12, 2)
+  bonusAmount            Decimal  @default(0) @db.Decimal(12, 2)
+  allowanceAmount        Decimal  @default(0) @db.Decimal(12, 2)
+  deductionAmount        Decimal  @default(0) @db.Decimal(12, 2)
+  advanceRepaymentAmount Decimal  @default(0) @db.Decimal(12, 2)
+  grossAmount            Decimal  @db.Decimal(12, 2)
+  netAmount              Decimal  @db.Decimal(12, 2)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  payrollPeriod PayrollPeriod       @relation(fields: [payrollPeriodId], references: [id], onDelete: Restrict)
+  driver        DriverProfile       @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  compensation  DriverCompensation  @relation(fields: [compensationId], references: [id], onDelete: Restrict)
+  adjustments   PayrollAdjustment[]
+  payments      DriverPayment[]
+  repayments    AdvanceRepayment[]
+
+  @@unique([payrollPeriodId, driverId])
+  @@index([driverId, payrollPeriodId])
+}
+
+model PayrollAdjustment {
+  id              String                @id @default(uuid()) @db.Uuid
+  payrollPeriodId String                @db.Uuid
+  driverId        String                @db.Uuid
+  payrollEntryId  String?               @db.Uuid
+  type            PayrollAdjustmentType
+  amount          Decimal               @db.Decimal(12, 2)
+  description     String
+  createdById     String                @db.Uuid
+  createdAt       DateTime              @default(now())
+
+  payrollPeriod PayrollPeriod @relation(fields: [payrollPeriodId], references: [id], onDelete: Restrict)
+  driver        DriverProfile @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  payrollEntry  PayrollEntry? @relation(fields: [payrollEntryId], references: [id], onDelete: Restrict)
+  createdBy     User          @relation("AdjustmentCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([payrollPeriodId, driverId, type])
+}
+
+model DriverAdvance {
+  id          String   @id @default(uuid()) @db.Uuid
+  driverId    String   @db.Uuid
+  amount      Decimal  @db.Decimal(12, 2)
+  currency    String   @default("INR")
+  reference   String   @unique
+  reason      String
+  grantedAt   DateTime @default(now())
+  createdById String   @db.Uuid
+  createdAt   DateTime @default(now())
+
+  driver        DriverProfile      @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  createdBy     User               @relation("AdvanceCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  repayments    AdvanceRepayment[]
+  sourceRequest AdvanceRequest?
+
+  @@index([driverId, grantedAt])
+}
+
+model AdvanceRepayment {
+  id             String   @id @default(uuid()) @db.Uuid
+  advanceId      String   @db.Uuid
+  payrollEntryId String?  @db.Uuid
+  amount         Decimal  @db.Decimal(12, 2)
+  reference      String   @unique
+  recordedById   String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  advance      DriverAdvance @relation(fields: [advanceId], references: [id], onDelete: Restrict)
+  payrollEntry PayrollEntry? @relation(fields: [payrollEntryId], references: [id], onDelete: Restrict)
+  recordedBy   User          @relation("RepaymentRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@index([advanceId, createdAt])
+}
+
+model DriverPayment {
+  id             String        @id @default(uuid()) @db.Uuid
+  payrollEntryId String        @db.Uuid
+  amount         Decimal       @db.Decimal(12, 2)
+  currency       String        @default("INR")
+  method         PaymentMethod
+  reference      String        @unique
+  idempotencyKey String        @unique
+  paidAt         DateTime      @default(now())
+  recordedById   String        @db.Uuid
+  createdAt      DateTime      @default(now())
+
+  payrollEntry PayrollEntry @relation(fields: [payrollEntryId], references: [id], onDelete: Restrict)
+  recordedBy   User         @relation("PaymentRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@index([payrollEntryId, paidAt])
+}
+
+model DriverDocument {
+  id              String               @id @default(uuid()) @db.Uuid
+  driverId        String               @db.Uuid
+  type            DriverDocumentType
+  storageKey      String               @unique
+  fileName        String
+  contentType     String
+  sizeBytes       Int
+  expiresAt       DateTime?
+  status          DriverDocumentStatus @default(PENDING)
+  reviewedById    String?              @db.Uuid
+  reviewedAt      DateTime?
+  rejectionReason String?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  driver     DriverProfile @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  reviewedBy User?         @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([driverId, type, createdAt])
+  @@index([status, createdAt])
+}
+
+model DriverProfileChangeRequest {
+  id               String                     @id @default(uuid()) @db.Uuid
+  driverId         String                     @db.Uuid
+  requestedChanges Json
+  status           ProfileChangeRequestStatus @default(PENDING)
+  reviewedById     String?                    @db.Uuid
+  reviewedAt       DateTime?
+  reviewNote       String?
+  createdAt        DateTime                   @default(now())
+  updatedAt        DateTime                   @updatedAt
+
+  driver     DriverProfile @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  reviewedBy User?         @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([driverId, status, createdAt])
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  MANAGER
+  ACCOUNTANT
+  DRIVER
+  PARTNER
+  VENDOR
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum DriverStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum DriverDocumentType {
+  PROFILE_PHOTO
+  DRIVING_LICENSE
+  IDENTITY
+  ADDRESS_PROOF
+  OTHER
+}
+
+enum DriverDocumentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ProfileChangeRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum CompensationBasis {
+  DAILY
+  MONTHLY
+  YEARLY
+}
+
+enum DailyWageMethod {
+  ATTENDANCE
+  PER_COMPLETED_TRIP
+  PER_WORKING_DAY
+}
+
+enum AttendanceStatus {
+  PENDING
+  FULL_DAY
+  HALF_DAY
+  ABSENT
+}
+
+enum LeaveRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum MaintenanceType {
+  SCHEDULED_SERVICE
+  REPAIR
+  TYRE
+  BATTERY
+  INSPECTION
+  OTHER
+}
+
+enum MaintenanceStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum PayrollPeriodStatus {
+  DRAFT
+  APPROVED
+  LOCKED
+}
+
+enum PayrollAdjustmentType {
+  INCENTIVE
+  BONUS
+  ALLOWANCE
+  DEDUCTION
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  UPI
+  OTHER
+}
+
+enum FuelEntryStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum VehicleStatus {
+  ACTIVE
+  INACTIVE
+  MAINTENANCE
+}
+
+enum TripStatus {
+  CREATED
+  IN_PROGRESS
+  COMPLETED
+  APPROVED
+  CANCELLED
+}
+
+enum ExpenseCategory {
+  FUEL
+  TOLL
+  FOOD
+  DRIVER_ADVANCE
+  REPAIR
+  MAINTENANCE
+  LOADING
+  UNLOADING
+  PARKING
+  OTHER
+}
+
+enum ExpenseStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum NotificationType {
+  TRIP_ASSIGNED
+  TRIP_STARTED
+  TRIP_COMPLETED
+  TRIP_APPROVED
+  TRIP_UPDATE
+  EXPENSE_SUBMITTED
+  EXPENSE_APPROVED
+  EXPENSE_REJECTED
+  FUEL_ENTRY_SUBMITTED
+  LEAVE_REQUESTED
+  LEAVE_APPROVED
+  LEAVE_REJECTED
+  ADVANCE_REQUESTED
+  ADVANCE_REQUEST_APPROVED
+  ADVANCE_REQUEST_REJECTED
+  SALARY_CREDITED
+  SYSTEM
+}
+
+enum AdvanceRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model AdvanceRequest {
+  id              String               @id @default(uuid()) @db.Uuid
+  driverId        String               @db.Uuid
+  amount          Decimal              @db.Decimal(12, 2)
+  currency        String               @default("INR")
+  reason          String
+  status          AdvanceRequestStatus @default(PENDING)
+  reviewNote      String?
+  reviewedById    String?              @db.Uuid
+  reviewedAt      DateTime?
+  driverAdvanceId String?              @unique @db.Uuid
+  createdAt       DateTime             @default(now())
+
+  driver        DriverProfile  @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  reviewedBy    User?          @relation("AdvanceRequestReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  driverAdvance DriverAdvance? @relation(fields: [driverAdvanceId], references: [id], onDelete: Restrict)
+
+  @@index([driverId, createdAt])
+  @@index([status, createdAt])
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  name         String
+  phone        String     @unique
+  email        String?    @unique
+  passwordHash String?
+  role         UserRole
+  status       UserStatus @default(ACTIVE)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  driverProfile                 DriverProfile?
+  refreshTokens                 RefreshToken[]
+  createdTrips                  Trip[]                       @relation("TripCreator")
+  submittedExpenses             Expense[]                    @relation("ExpenseSubmitter")
+  approvedExpenses              Expense[]                    @relation("ExpenseApprover")
+  notifications                 Notification[]
+  auditLogs                     AuditLog[]
+  reviewedDriverDocuments       DriverDocument[]
+  vendorSupplier                Supplier?                    @relation("VendorUser")
+  tripClaimsCreated             TripClaim[]                  @relation("ClaimCreator")
+  tripClaimsReviewed            TripClaim[]                  @relation("ClaimReviewer")
+  tripChargesCreated            TripCharge[]                 @relation("ChargeCreator")
+  requirementsCreated           VehicleRequirement[]         @relation("RequirementCreator")
+  marketBidsSubmitted           MarketBid[]                  @relation("MarketBidSubmitter")
+  marketAwardsMade              MarketAward[]                @relation("MarketAwardAuthor")
+  reviewedProfileChangeRequests DriverProfileChangeRequest[]
+  createdCompensations          DriverCompensation[]         @relation("CompensationCreator")
+  markedAttendance              DriverAttendance[]           @relation("AttendanceMarker")
+  createdPayrollAdjustments     PayrollAdjustment[]          @relation("AdjustmentCreator")
+  partnerBids                   Bid[]                        @relation("BidPartner")
+  reviewedBids                  Bid[]                        @relation("BidReviewer")
+  createdAdvances               DriverAdvance[]              @relation("AdvanceCreator")
+  reviewedAdvanceRequests       AdvanceRequest[]             @relation("AdvanceRequestReviewer")
+  recordedPayments              DriverPayment[]              @relation("PaymentRecorder")
+  recordedRepayments            AdvanceRepayment[]           @relation("RepaymentRecorder")
+  createdPayrollPeriods         PayrollPeriod[]              @relation("PayrollPeriodCreator")
+  approvedPayrollPeriods        PayrollPeriod[]              @relation("PayrollPeriodApprover")
+  lockedPayrollPeriods          PayrollPeriod[]              @relation("PayrollPeriodLocker")
+  submittedFuelEntries          FuelEntry[]                  @relation("FuelEntrySubmitter")
+  approvedFuelEntries           FuelEntry[]                  @relation("FuelEntryApprover")
+  reviewedLeaveRequests         LeaveRequest[]               @relation("LeaveRequestReviewer")
+  createdMaintenanceRecords     MaintenanceRecord[]          @relation("MaintenanceRecordCreator")
+
+  @@index([role, status])
+}
+
+model DriverProfile {
+  id               String       @id @default(uuid()) @db.Uuid
+  userId           String       @unique @db.Uuid
+  employeeCode     String       @unique
+  licenseNumber    String       @unique
+  licenseExpiry    DateTime
+  emergencyContact String?
+  address          String?
+  status           DriverStatus @default(ACTIVE)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  user                  User                         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignedVehicles      Vehicle[]                    @relation("AssignedDriver")
+  trips                 Trip[]
+  bookings              Booking[]
+  gpsLocations          GPSLocation[]
+  documents             DriverDocument[]
+  profileChangeRequests DriverProfileChangeRequest[]
+  compensations         DriverCompensation[]
+  attendance            DriverAttendance[]
+  leaveRequests         LeaveRequest[]
+  payrollEntries        PayrollEntry[]
+  payrollAdjustments    PayrollAdjustment[]
+  advances              DriverAdvance[]
+  advanceRequests       AdvanceRequest[]
+  fuelEntries           FuelEntry[]
+  tripUpdates           TripUpdate[]
+
+  @@index([status])
+}
+
+model Vehicle {
+  id                 String        @id @default(uuid()) @db.Uuid
+  registrationNumber String        @unique
+  make               String?
+  model              String?
+  year               Int?
+  capacityKg         Decimal?      @db.Decimal(12, 2)
+  currentOdometer    Decimal       @default(0) @db.Decimal(12, 2)
+  status             VehicleStatus @default(ACTIVE)
+  assignedDriverId   String?       @db.Uuid
+  locationId         String?       @db.Uuid
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  assignedDriver     DriverProfile?      @relation("AssignedDriver", fields: [assignedDriverId], references: [id], onDelete: SetNull)
+  location           Location?           @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  trips              Trip[]
+  fuelEntries        FuelEntry[]
+  maintenanceRecords MaintenanceRecord[]
+  documents          VehicleDocument[]
+  bookings           Booking[]
+  bids               Bid[]
+
+  @@index([status])
+  @@index([assignedDriverId])
+  @@index([locationId])
+}
+
+model Trip {
+  id          String @id @default(uuid()) @db.Uuid
+  tripNumber  String @unique
+  driverId    String @db.Uuid
+  vehicleId   String @db.Uuid
+  createdById String @db.Uuid
+
+  startLocation  String
+  endLocation    String
+  startLatitude  Decimal? @db.Decimal(10, 7)
+  startLongitude Decimal? @db.Decimal(10, 7)
+  endLatitude    Decimal? @db.Decimal(10, 7)
+  endLongitude   Decimal? @db.Decimal(10, 7)
+
+  startOdometer Decimal? @db.Decimal(12, 2)
+
+  startOdometerPhotoKey String?
+
+  endOdometerPhotoKey String?
+  endOdometer         Decimal? @db.Decimal(12, 2)
+  totalDistanceKm     Decimal? @db.Decimal(12, 2)
+  estimatedRevenue    Decimal? @db.Decimal(12, 2)
+  actualRevenue       Decimal? @db.Decimal(12, 2)
+
+  vendorId         String?      @db.Uuid
+  scheduledDate    DateTime?
+  vehicleType      VehicleType?
+  freightCharges   Decimal?     @db.Decimal(12, 2)
+  loadingCharges   Decimal?     @db.Decimal(12, 2)
+  unloadingCharges Decimal?     @db.Decimal(12, 2)
+  podDocKey        String?
+  lrSubmittedAt    DateTime?
+  lrConfirmedAt    DateTime?
+  podSubmittedAt   DateTime?
+  podConfirmedAt   DateTime?
+  lrNumber         String?      @unique
+  lrDetails        Json?
+
+  status      TripStatus @default(CREATED)
+  startedAt   DateTime?
+  completedAt DateTime?
+  notes       String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  driver           DriverProfile     @relation(fields: [driverId], references: [id])
+  vehicle          Vehicle           @relation(fields: [vehicleId], references: [id])
+  createdBy        User              @relation("TripCreator", fields: [createdById], references: [id])
+  vendor           Supplier?         @relation("TripVendor", fields: [vendorId], references: [id])
+  gpsLocations     GPSLocation[]
+  expenses         Expense[]
+  fuelEntries      FuelEntry[]
+  updates          TripUpdate[]
+  booking          Booking?
+  claims           TripClaim[]
+  charges          TripCharge[]
+  supplierPayments SupplierPayment[]
+
+  @@index([driverId, status])
+  @@index([vehicleId, status])
+  @@index([status, startedAt])
+  @@index([createdAt])
+}
+
+model TripUpdate {
+  id          String         @id @default(uuid()) @db.Uuid
+  tripId      String         @db.Uuid
+  driverId    String         @db.Uuid
+  type        TripUpdateType
+  description String
+  latitude    Decimal?       @db.Decimal(10, 7)
+  longitude   Decimal?       @db.Decimal(10, 7)
+  photoKey    String?
+  createdAt   DateTime       @default(now())
+
+  trip   Trip          @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  driver DriverProfile @relation(fields: [driverId], references: [id], onDelete: Restrict)
+
+  @@index([tripId, createdAt])
+  @@index([driverId, createdAt])
+}
+
+model GPSLocation {
+  id             BigInt   @id @default(autoincrement())
+  clientEventId  String   @default(uuid()) @db.Uuid
+  tripId         String   @db.Uuid
+  driverId       String   @db.Uuid
+  latitude       Decimal  @db.Decimal(10, 7)
+  longitude      Decimal  @db.Decimal(10, 7)
+  accuracyMeters Float?
+  speedKph       Float?
+  heading        Float?
+  recordedAt     DateTime
+  syncedAt       DateTime @default(now())
+
+  trip   Trip          @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  driver DriverProfile @relation(fields: [driverId], references: [id])
+
+  @@unique([tripId, clientEventId])
+  @@index([tripId, recordedAt])
+  @@index([driverId, recordedAt])
+}
+
+model Expense {
+  id              String          @id @default(uuid()) @db.Uuid
+  tripId          String          @db.Uuid
+  submittedById   String          @db.Uuid
+  approvedById    String?         @db.Uuid
+  category        ExpenseCategory
+  amount          Decimal         @db.Decimal(12, 2)
+  currency        String          @default("INR")
+  description     String?
+  receiptUrl      String?
+  status          ExpenseStatus   @default(PENDING)
+  approvedAt      DateTime?
+  rejectionReason String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  trip        Trip  @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  submittedBy User  @relation("ExpenseSubmitter", fields: [submittedById], references: [id])
+  approvedBy  User? @relation("ExpenseApprover", fields: [approvedById], references: [id])
+
+  @@index([tripId, category])
+  @@index([status, createdAt])
+  @@index([submittedById])
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @db.Uuid
+  title     String
+  body      String
+  type      NotificationType
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model AuditLog {
+  id          BigInt   @id @default(autoincrement())
+  actorUserId String?  @db.Uuid
+  action      String
+  entityType  String
+  entityId    String?
+  metadata    Json?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  actor User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([actorUserId, createdAt])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model OtpVerification {
+  id         String    @id @default(uuid()) @db.Uuid
+  phone      String
+  codeHash   String
+  expiresAt  DateTime
+  consumedAt DateTime?
+  attempts   Int       @default(0)
+  createdAt  DateTime  @default(now())
+
+  @@index([phone, createdAt])
+  @@index([expiresAt])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Commercial: customers, suppliers, bookings, billing, documents
+// ─────────────────────────────────────────────────────────────
+
+enum PartyStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum BookingStatus {
+  REQUESTED
+  SCHEDULED
+  IN_TRANSIT
+  DELIVERED
+  INVOICED
+  CANCELLED
+}
+
+enum InvoiceStatus {
+  UNPAID
+  PARTIALLY_PAID
+  PAID
+  CANCELLED
+}
+
+enum VehicleDocumentType {
+  RC
+  INSURANCE
+  PERMIT
+  FITNESS
+  PUC
+  ROAD_TAX
+  OTHER
+}
+
+model Customer {
+  id             String      @id @default(uuid()) @db.Uuid
+  name           String
+  contactPerson  String?
+  phone          String?
+  email          String?
+  gstin          String?
+  address        String?
+  city           String?
+  state          String?
+  pincode        String?
+  pan            String?
+  creditDays     Int         @default(30)
+  openingBalance Decimal     @default(0) @db.Decimal(14, 2)
+  notes          String?
+  status         PartyStatus @default(ACTIVE)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  bookings Booking[]
+  invoices CustomerInvoice[]
+  payments CustomerPayment[]
+
+  @@index([status])
+  @@index([name])
+}
+
+model Supplier {
+  id             String      @id @default(uuid()) @db.Uuid
+  name           String
+  category       String?
+  contactPerson  String?
+  phone          String?
+  email          String?
+  gstin          String?
+  address        String?
+  city           String?
+  state          String?
+  pincode        String?
+  pan            String?
+  bankName       String?
+  bankAccount    String?
+  bankIfsc       String?
+  vendorCode     String?     @unique
+  creditDays     Int         @default(30)
+  openingBalance Decimal     @default(0) @db.Decimal(14, 2)
+  notes          String?
+  status         PartyStatus @default(ACTIVE)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  bills        SupplierBill[]
+  payments     SupplierPayment[]
+  trips        Trip[]            @relation("TripVendor")
+  linkedUserId String?           @unique @db.Uuid
+  linkedUser   User?             @relation("VendorUser", fields: [linkedUserId], references: [id], onDelete: SetNull)
+  marketBids   MarketBid[]
+  marketAwards MarketAward[]
+
+  @@index([status])
+  @@index([name])
+}
+
+model Booking {
+  id               String  @id @default(uuid()) @db.Uuid
+  bookingNumber    String  @unique
+  customerId       String  @db.Uuid
+  vehicleId        String? @db.Uuid
+  driverId         String? @db.Uuid
+  tripId           String? @unique @db.Uuid
+  createdById      String  @db.Uuid
+  originLocationId String? @db.Uuid
+
+  pickupLocation String
+  dropLocation   String
+  material       String?
+  weightKg       Decimal?      @db.Decimal(12, 2)
+  freightAmount  Decimal       @default(0) @db.Decimal(12, 2)
+  scheduledStart DateTime
+  scheduledEnd   DateTime?
+  status         BookingStatus @default(REQUESTED)
+  notes          String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  customer Customer          @relation(fields: [customerId], references: [id])
+  vehicle  Vehicle?          @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  driver   DriverProfile?    @relation(fields: [driverId], references: [id], onDelete: SetNull)
+  trip     Trip?             @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  origin   Location?         @relation(fields: [originLocationId], references: [id], onDelete: SetNull)
+  invoices CustomerInvoice[]
+  bids     Bid[]
+
+  @@index([customerId, status])
+  @@index([vehicleId, scheduledStart])
+  @@index([status, scheduledStart])
+  @@index([originLocationId])
+}
+
+enum BidStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+model Bid {
+  id            String    @id @default(uuid()) @db.Uuid
+  partnerId     String    @db.Uuid
+  vehicleId     String?   @db.Uuid
+  bookingId     String?   @db.Uuid
+  amount        Decimal   @db.Decimal(12, 2)
+  note          String?
+  status        BidStatus @default(PENDING)
+  rejectionNote String?
+  reviewedById  String?   @db.Uuid
+  reviewedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  partner    User     @relation("BidPartner", fields: [partnerId], references: [id])
+  reviewedBy User?    @relation("BidReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  vehicle    Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  booking    Booking? @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([partnerId, status])
+  @@index([status, createdAt])
+  @@index([bookingId, status])
+  @@index([vehicleId, status])
+}
+
+model CustomerInvoice {
+  id            String  @id @default(uuid()) @db.Uuid
+  invoiceNumber String  @unique
+  customerId    String  @db.Uuid
+  bookingId     String? @db.Uuid
+  createdById   String  @db.Uuid
+
+  issueDate  DateTime      @default(now())
+  dueDate    DateTime
+  subtotal   Decimal       @db.Decimal(14, 2)
+  taxPercent Decimal       @default(0) @db.Decimal(5, 2)
+  taxAmount  Decimal       @default(0) @db.Decimal(14, 2)
+  total      Decimal       @db.Decimal(14, 2)
+  paidAmount Decimal       @default(0) @db.Decimal(14, 2)
+  status     InvoiceStatus @default(UNPAID)
+  notes      String?
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  customer Customer          @relation(fields: [customerId], references: [id])
+  booking  Booking?          @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  payments CustomerPayment[]
+
+  @@index([customerId, status])
+  @@index([status, dueDate])
+}
+
+model SupplierBill {
+  id          String @id @default(uuid()) @db.Uuid
+  billNumber  String
+  supplierId  String @db.Uuid
+  createdById String @db.Uuid
+
+  billDate    DateTime      @default(now())
+  dueDate     DateTime
+  subtotal    Decimal       @db.Decimal(14, 2)
+  taxPercent  Decimal       @default(0) @db.Decimal(5, 2)
+  taxAmount   Decimal       @default(0) @db.Decimal(14, 2)
+  total       Decimal       @db.Decimal(14, 2)
+  paidAmount  Decimal       @default(0) @db.Decimal(14, 2)
+  status      InvoiceStatus @default(UNPAID)
+  description String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  supplier Supplier          @relation(fields: [supplierId], references: [id])
+  payments SupplierPayment[]
+
+  @@unique([supplierId, billNumber])
+  @@index([supplierId, status])
+  @@index([status, dueDate])
+}
+
+model CustomerPayment {
+  id          String  @id @default(uuid()) @db.Uuid
+  customerId  String  @db.Uuid
+  invoiceId   String? @db.Uuid
+  createdById String  @db.Uuid
+
+  amount    Decimal       @db.Decimal(14, 2)
+  method    PaymentMethod
+  reference String?
+  paidAt    DateTime      @default(now())
+  notes     String?
+  createdAt DateTime      @default(now())
+
+  customer Customer         @relation(fields: [customerId], references: [id])
+  invoice  CustomerInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  @@index([customerId, paidAt])
+  @@index([invoiceId])
+}
+
+model SupplierPayment {
+  id          String  @id @default(uuid()) @db.Uuid
+  supplierId  String  @db.Uuid
+  billId      String? @db.Uuid
+  tripId      String? @db.Uuid
+  createdById String  @db.Uuid
+
+  amount    Decimal       @db.Decimal(14, 2)
+  method    PaymentMethod
+  reference String?
+  paidAt    DateTime      @default(now())
+  notes     String?
+  createdAt DateTime      @default(now())
+
+  supplier Supplier      @relation(fields: [supplierId], references: [id])
+  bill     SupplierBill? @relation(fields: [billId], references: [id], onDelete: SetNull)
+  trip     Trip?         @relation(fields: [tripId], references: [id], onDelete: SetNull)
+
+  @@index([supplierId, paidAt])
+  @@index([billId])
+  @@index([tripId])
+}
+
+model VehicleDocument {
+  id             String              @id @default(uuid()) @db.Uuid
+  vehicleId      String              @db.Uuid
+  type           VehicleDocumentType
+  documentNumber String?
+  issueDate      DateTime?
+  expiryDate     DateTime
+  fileKey        String?
+  notes          String?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@index([vehicleId, type])
+  @@index([expiryDate])
+}
+
+model Location {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  vehicles Vehicle[]
+  routes   Booking[]
+
+  @@index([name])
+}
+
+model OrganizationSettings {
+  id                   Int      @id @default(1)
+  name                 String?
+  tagline              String?
+  logoKey              String?
+  targetFuelEfficiency Decimal  @default(5.80) @db.Decimal(8, 2)
+  targetMileageLabel   String   @default("KM/L")
+  updatedAt            DateTime @updatedAt
+}
+
+enum ClaimType {
+  LOADING_HALTING
+  UNLOADING_HALTING
+  LOADING_CHARGES
+  UNLOADING_CHARGES
+  OTHER
+}
+
+enum ClaimStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model TripClaim {
+  id           String      @id @default(uuid()) @db.Uuid
+  tripId       String      @db.Uuid
+  createdById  String      @db.Uuid
+  type         ClaimType
+  amount       Decimal     @db.Decimal(12, 2)
+  description  String?
+  status       ClaimStatus @default(PENDING)
+  reviewNote   String?
+  reviewedById String?     @db.Uuid
+  reviewedAt   DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  trip       Trip  @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  createdBy  User  @relation("ClaimCreator", fields: [createdById], references: [id])
+  reviewedBy User? @relation("ClaimReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([tripId, status])
+}
+
+enum AdditionalChargeType {
+  LOADING
+  UNLOADING
+  HAMALI
+  OTHER
+}
+
+model TripCharge {
+  id          String               @id @default(uuid()) @db.Uuid
+  tripId      String               @db.Uuid
+  createdById String               @db.Uuid
+  type        AdditionalChargeType
+  amount      Decimal              @db.Decimal(12, 2)
+  description String?
+  chargedOn   DateTime
+  createdAt   DateTime             @default(now())
+
+  trip      Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  createdBy User @relation("ChargeCreator", fields: [createdById], references: [id])
+
+  @@index([tripId])
+}
+
+enum VehicleType {
+  OPEN
+  CLOSED
+  FLATBED
+  TANKER
+  REFRIGERATED
+  CONTAINER
+  TRAILER
+  OTHER
+}
+
+enum RequirementStatus {
+  OPEN
+  AWARDED
+  CANCELLED
+}
+
+enum MarketBidStatus {
+  SUBMITTED
+  SELECTED
+  NOT_SELECTED
+}
+
+model VehicleRequirement {
+  id                String            @id @default(uuid()) @db.Uuid
+  requirementNumber String            @unique
+  fromLocation      String
+  toLocation        String
+  vehicleType       String
+  capacity          String
+  loadingDate       DateTime
+  reportingTime     String
+  quantity          Int               @default(1)
+  expectedFreight   Decimal?          @db.Decimal(12, 2)
+  instructions      String?
+  reference         String?
+  status            RequirementStatus @default(OPEN)
+  createdById       String            @db.Uuid
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  createdBy User         @relation("RequirementCreator", fields: [createdById], references: [id])
+  bids      MarketBid[]
+  award     MarketAward?
+
+  @@index([status, loadingDate])
+}
+
+model MarketBid {
+  id            String          @id @default(uuid()) @db.Uuid
+  requirementId String          @db.Uuid
+  supplierId    String          @db.Uuid
+  submittedById String          @db.Uuid
+  amount        Decimal         @db.Decimal(12, 2)
+  quantity      Int             @default(1)
+  vehicleNumber String?
+  availability  String
+  note          String?
+  status        MarketBidStatus @default(SUBMITTED)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  requirement VehicleRequirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+  supplier    Supplier           @relation(fields: [supplierId], references: [id])
+  submittedBy User               @relation("MarketBidSubmitter", fields: [submittedById], references: [id])
+  award       MarketAward?
+
+  @@unique([requirementId, supplierId])
+  @@index([supplierId, status])
+}
+
+model MarketAward {
+  id            String   @id @default(uuid()) @db.Uuid
+  requirementId String   @unique @db.Uuid
+  bidId         String   @unique @db.Uuid
+  supplierId    String   @db.Uuid
+  awardedById   String   @db.Uuid
+  freight       Decimal  @db.Decimal(12, 2)
+  vehicleNumber String
+  driverName    String?
+  driverPhone   String?
+  awardedAt     DateTime @default(now())
+
+  requirement VehicleRequirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+  bid         MarketBid          @relation(fields: [bidId], references: [id])
+  supplier    Supplier           @relation(fields: [supplierId], references: [id])
+  awardedBy   User               @relation("MarketAwardAuthor", fields: [awardedById], references: [id])
+
+  @@index([supplierId])
+}

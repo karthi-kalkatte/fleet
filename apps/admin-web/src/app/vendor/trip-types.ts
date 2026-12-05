@@ -1,0 +1,23 @@
+export type VendorTrip = {
+  id: string;
+  tripNumber: string;
+  status: string;
+  startLocation: string;
+  endLocation: string;
+  scheduledDate: string | null;
+  vehicleType: string | null;
+  lrNumber: string | null;
+  lrDetails: unknown | null;
+  podDocKey: string | null;
+  podStatus: 'PENDING' | 'UPLOADED' | 'VERIFIED';
+  lrSubmittedAt: string | null;
+  lrConfirmedAt: string | null;
+  podSubmittedAt: string | null;
+  podConfirmedAt: string | null;
+  payable: number;
+  paid: number;
+  balance: number;
+  paymentStatus: 'FULLY_PAID' | 'PARTIALLY_PAID' | 'PAYMENT_PENDING';
+  vehicle: { registrationNumber: string };
+  driver: { user: { name: string; phone?: string } };
+};

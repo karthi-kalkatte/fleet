@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { cookies } from 'next/headers';
+import { connection } from 'next/server';
 
 export const ACCESS_COOKIE = 'fleettrack_access';
 export const REFRESH_COOKIE = 'fleettrack_refresh';
@@ -50,11 +51,20 @@ export function isAdminRole(role: string): role is AdminRole {
 
 export function isSameOrigin(request: Request): boolean {
   const origin = request.headers.get('origin');
+  const requestUrl = new URL(request.url);
+
+  console.info('[ORIGIN DEBUG]', {
+    requestUrl: request.url,
+    origin,
+    host: request.headers.get('host'),
+    forwardedHost: request.headers.get('x-forwarded-host'),
+    forwardedProtocol: request.headers.get('x-forwarded-proto'),
+  });
 
   if (!origin) return false;
 
   try {
-    return new URL(origin).origin === new URL(request.url).origin;
+    return new URL(origin).origin === requestUrl.origin;
   } catch {
     return false;
   }
@@ -101,7 +111,12 @@ export async function clearAuthCookies() {
   });
 }
 
-export async function getCurrentAdmin(): Promise<AdminUser | null> {
+export const PARTNER_ROLE = 'PARTNER';
+
+export type PartnerUser = Omit<AdminUser, 'role'> & { role: typeof PARTNER_ROLE };
+
+async function getActiveUser(): Promise<{ id: string; name: string; phone: string; role: string; status: string } | null> {
+  await connection();
   const store = await cookies();
   const accessToken = store.get(ACCESS_COOKIE)?.value;
 
@@ -118,14 +133,13 @@ export async function getCurrentAdmin(): Promise<AdminUser | null> {
 
     if (!response.ok) return null;
 
-    const user = (await response.json()) as AdminUser;
+    const user = await response.json();
 
     if (
       !user ||
       typeof user.id !== 'string' ||
       typeof user.role !== 'string' ||
-      user.status !== 'ACTIVE' ||
-      !isAdminRole(user.role)
+      user.status !== 'ACTIVE'
     ) {
       return null;
     }
@@ -134,6 +148,25 @@ export async function getCurrentAdmin(): Promise<AdminUser | null> {
   } catch {
     return null;
   }
+}
+
+export async function getCurrentAdmin(): Promise<AdminUser | null> {
+  const user = await getActiveUser();
+  return user && isAdminRole(user.role) ? (user as AdminUser) : null;
+}
+
+export async function getCurrentPartner(): Promise<PartnerUser | null> {
+  const user = await getActiveUser();
+  return user && user.role === PARTNER_ROLE ? (user as PartnerUser) : null;
+}
+
+export const VENDOR_ROLE = 'VENDOR';
+
+export type VendorUser = Omit<AdminUser, 'role'> & { role: typeof VENDOR_ROLE };
+
+export async function getCurrentVendor(): Promise<VendorUser | null> {
+  const user = await getActiveUser();
+  return user && user.role === VENDOR_ROLE ? (user as VendorUser) : null;
 }
 
 export type { TokenResponse };

@@ -1,8 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import type { AdminUser } from '@/lib/server/auth';
+import {
+  DataTable, EmptyState, ErrorBanner, Field, Modal, PageHeader, Paginator, Pill, SearchInput,
+  Skeleton, StatTile, SvgIcon, inputClass, primaryButton, ghostButton, headerButton, usePagination,
+} from '@/components/ui';
 
 type VehicleStatus = 'ACTIVE' | 'INACTIVE' | 'MAINTENANCE';
 
@@ -58,15 +62,6 @@ const emptyForm: VehicleForm = {
   status: 'ACTIVE',
 };
 
-const inputClass =
-  'mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100';
-
-function statusStyle(status: string) {
-  if (status === 'ACTIVE') return 'bg-emerald-50 text-emerald-700';
-  if (status === 'MAINTENANCE') return 'bg-amber-50 text-amber-700';
-  return 'bg-slate-100 text-slate-600';
-}
-
 function getErrorMessage(body: unknown): string {
   if (body && typeof body === 'object' && 'message' in body) {
     const message = (body as { message: unknown }).message;
@@ -113,6 +108,7 @@ function unwrapRows<T>(result: unknown): T[] {
 }
 
 export default function VehiclesClient({ user }: { user: AdminUser }) {
+  const router = useRouter();
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [drivers, setDrivers] = useState<DriverOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -182,6 +178,7 @@ export default function VehiclesClient({ user }: { user: AdminUser }) {
       return matchesStatus && matchesSearch;
     });
   }, [vehicles, search, filter]);
+  const vehiclePage = usePagination(filteredVehicles, 25);
 
   function openCreate() {
     setEditing(null);
@@ -286,58 +283,57 @@ export default function VehiclesClient({ user }: { user: AdminUser }) {
   const maintenanceCount = vehicles.filter((vehicle) => vehicle.status === 'MAINTENANCE').length;
 
   return (
-    <main className="min-h-screen bg-slate-50">
-      <header className="flex min-h-20 items-center justify-between border-b border-slate-200 bg-white px-5 sm:px-8">
-        <div>
-          <Link href="/dashboard" className="text-xs font-medium text-blue-600 hover:underline">
-            ← Dashboard
-          </Link>
-          <h1 className="mt-1 text-xl font-bold text-slate-900">Vehicles</h1>
-        </div>
-        <div className="flex items-center gap-3">
-          <span className="hidden text-sm text-slate-500 sm:block">{user.name}</span>
-          <button
-            onClick={openCreate}
-            className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
-          >
-            + Add vehicle
-          </button>
-        </div>
-      </header>
+    <section className="ft-page-enter mx-auto max-w-[1500px] space-y-6 px-4 py-6 sm:px-7 lg:px-8">
+      <PageHeader
+        eyebrow="Fleet operations"
+        title="Vehicle management"
+        description="Manage fleet details, availability and driver assignments."
+        icon={<SvgIcon paths={["M3 7h12l3 4v7H3z", "M15 7v4h3", "M7 18a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z", "M16 18a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z"]} />}
+        action={<button onClick={openCreate} className={headerButton}>+ Add vehicle</button>}
+      />
 
-      <section className="mx-auto max-w-[1400px] px-5 py-8 sm:px-8">
-        <div className="mb-7">
-          <h2 className="text-2xl font-bold text-slate-900">Vehicle management</h2>
-          <p className="mt-1 text-sm text-slate-500">
-            Manage fleet details, availability and driver assignments.
-          </p>
-        </div>
+      <ErrorBanner message={error} onRetry={() => void loadData()} />
 
-        <div className="mb-6 grid gap-4 sm:grid-cols-3">
-          {[
-            ['Total vehicles', vehicles.length, 'text-slate-900'],
-            ['Active', activeCount, 'text-emerald-700'],
-            ['Inactive / Maintenance', inactiveCount + maintenanceCount, 'text-amber-700'],
-          ].map(([label, value, color]) => (
-            <div key={String(label)} className="rounded-xl border border-slate-200 bg-white p-5">
-              <p className="text-sm text-slate-500">{label}</p>
-              <p className={`mt-2 text-3xl font-bold ${color}`}>{value}</p>
-            </div>
-          ))}
-        </div>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatTile
+          label="Total vehicles"
+          value={vehicles.length}
+          hint="Registered in your fleet"
+          icon={<SvgIcon paths={["M3 7h12l3 4v7H3z", "M15 7v4h3", "M7 18a1.5 1.5 0 1 0 0 3", "M16 18a1.5 1.5 0 1 0 0 3"]} />}
+        />
+        <StatTile
+          label="Active"
+          value={activeCount}
+          tone="green"
+          hint="On road and available"
+          icon={<SvgIcon paths={["M20 6 9 17l-5-5"]} />}
+        />
+        <StatTile
+          label="Inactive / Maintenance"
+          value={inactiveCount + maintenanceCount}
+          tone="amber"
+          hint={`${maintenanceCount} in maintenance`}
+          icon={<SvgIcon paths={["M14.7 6.3a5 5 0 0 0-6.4 6.4L3 18l3 3 5.3-5.3a5 5 0 0 0 6.4-6.4L14 12l-2-2 2.7-3.7Z"]} />}
+        />
+      </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white">
-          <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
-            <input
+      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4 sm:p-5">
+          <div>
+            <h2 className="font-bold text-slate-900">Vehicle directory</h2>
+            <p className="mt-0.5 text-xs text-slate-400">Search and manage your fleet vehicles</p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <SearchInput
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search registration, make, model or driver..."
-              className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-blue-500 sm:max-w-md"
+              onChange={setSearch}
+              placeholder="Registration, make, model, driver…"
+              className="w-full sm:w-[300px]"
             />
             <select
               value={filter}
-              onChange={(event) => setFilter(event.target.value)}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm"
+              onChange={(e) => setFilter(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
             >
               <option value="ALL">All statuses</option>
               <option value="ACTIVE">Active</option>
@@ -345,208 +341,119 @@ export default function VehiclesClient({ user }: { user: AdminUser }) {
               <option value="MAINTENANCE">Maintenance</option>
             </select>
           </div>
-
-          {error && (
-            <div className="m-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-              {error}
-              <button onClick={() => void loadData()} className="ml-2 font-semibold underline">
-                Retry
-              </button>
-            </div>
-          )}
-
-          {loading ? (
-            <div className="p-12 text-center text-sm text-slate-500">Loading vehicles...</div>
-          ) : filteredVehicles.length === 0 ? (
-            <div className="p-12 text-center">
-              <p className="font-semibold text-slate-700">
-                {vehicles.length === 0 ? 'No vehicles added yet' : 'No matching vehicles'}
-              </p>
-              <p className="mt-2 text-sm text-slate-500">
-                {vehicles.length === 0
-                  ? 'Add your first vehicle to get started.'
-                  : 'Try changing your search or status filter.'}
-              </p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-                  <tr>
-                    <th className="px-5 py-4">Vehicle</th>
-                    <th className="px-5 py-4">Year</th>
-                    <th className="px-5 py-4">Capacity</th>
-                    <th className="px-5 py-4">Odometer</th>
-                    <th className="px-5 py-4">Assigned driver</th>
-                    <th className="px-5 py-4">Status</th>
-                    <th className="px-5 py-4 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredVehicles.map((vehicle) => (
-                    <tr key={vehicle.id} className="hover:bg-slate-50">
-                      <td className="whitespace-nowrap px-5 py-4">
-                        <p className="font-semibold text-slate-900">{vehicle.registrationNumber}</p>
-                        <p className="mt-1 text-xs text-slate-500">
-                          {[vehicle.make, vehicle.model].filter(Boolean).join(' ') || '—'}
-                        </p>
-                      </td>
-                      <td className="whitespace-nowrap px-5 py-4 text-slate-700">{vehicle.year || '—'}</td>
-                      <td className="whitespace-nowrap px-5 py-4 text-slate-700">
-                        {vehicle.capacityKg == null ? '—' : `${Number(vehicle.capacityKg).toLocaleString('en-IN')} kg`}
-                      </td>
-                      <td className="whitespace-nowrap px-5 py-4 text-slate-700">
-                        {Number(vehicle.currentOdometer).toLocaleString('en-IN')} km
-                      </td>
-                      <td className="whitespace-nowrap px-5 py-4 text-slate-700">
-                        {vehicle.assignedDriver?.user.name || 'Unassigned'}
-                      </td>
-                      <td className="whitespace-nowrap px-5 py-4">
-                        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusStyle(vehicle.status)}`}>
-                          {vehicle.status}
-                        </span>
-                      </td>
-                      <td className="whitespace-nowrap px-5 py-4 text-right">
-                        <button
-                          onClick={() => openEdit(vehicle)}
-                          className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                        >
-                          Edit
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          <div className="border-t border-slate-100 px-5 py-4 text-xs text-slate-400">
-            Showing {filteredVehicles.length} of {vehicles.length} vehicles
-          </div>
         </div>
-      </section>
+
+        {loading ? (
+          <div className="space-y-3 p-6">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-14" />)}</div>
+        ) : filteredVehicles.length === 0 ? (
+          <EmptyState
+            title={vehicles.length === 0 ? 'No vehicles added yet' : 'No matching vehicles'}
+            hint={vehicles.length === 0 ? 'Add your first vehicle to get started.' : 'Try changing your search or status filter.'}
+            action={vehicles.length === 0 ? <button onClick={openCreate} className={primaryButton}>+ Add first vehicle</button> : undefined}
+            icon={<SvgIcon paths={["M3 7h12l3 4v7H3z", "M15 7v4h3"]} size={22} />}
+          />
+        ) : (
+          <DataTable head={['Vehicle', 'Year', 'Capacity', 'Odometer', 'Driver', 'Status', '']}>
+            {vehiclePage.slice.map((vehicle) => (
+              <tr key={vehicle.id} onClick={() => router.push(`/dashboard/vehicles/${vehicle.id}`)} className="cursor-pointer transition hover:bg-blue-50/40">
+                <td className="px-5 py-4 sm:pl-6">
+                  <p className="font-semibold text-slate-900">{vehicle.registrationNumber}</p>
+                  <p className="mt-0.5 text-xs text-slate-400">{[vehicle.make, vehicle.model].filter(Boolean).join(' ') || '—'}</p>
+                </td>
+                <td className="whitespace-nowrap px-5 py-4 text-slate-700">{vehicle.year || '—'}</td>
+                <td className="whitespace-nowrap px-5 py-4 text-slate-700">
+                  {vehicle.capacityKg == null ? '—' : `${Number(vehicle.capacityKg).toLocaleString('en-IN')} kg`}
+                </td>
+                <td className="whitespace-nowrap px-5 py-4 text-slate-700">
+                  {Number(vehicle.currentOdometer).toLocaleString('en-IN')} km
+                </td>
+                <td className="whitespace-nowrap px-5 py-4 text-slate-700">
+                  {vehicle.assignedDriver?.user.name ?? <span className="text-slate-400">Unassigned</span>}
+                </td>
+                <td className="whitespace-nowrap px-5 py-4">
+                  <Pill
+                    tone={vehicle.status === 'ACTIVE' ? 'green' : vehicle.status === 'MAINTENANCE' ? 'amber' : 'slate'}
+                    dot
+                  >
+                    {vehicle.status}
+                  </Pill>
+                </td>
+                <td className="px-5 py-4 sm:pr-6 text-right">
+                  <div className="flex justify-end gap-2">
+                    <button onClick={(e) => { e.stopPropagation(); openEdit(vehicle); }} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50">
+                      Edit
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </DataTable>
+        )}
+
+        <Paginator page={vehiclePage.page} totalPages={vehiclePage.totalPages} total={vehiclePage.total} pageSize={25} onPage={vehiclePage.setPage} />
+      </div>
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4">
-          <div className="my-auto w-full max-w-2xl rounded-2xl bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-100 p-5">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">
-                  {editing ? 'Edit vehicle' : 'Add vehicle'}
-                </h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  Enter vehicle details and optionally assign an active driver.
-                </p>
-              </div>
-              <button
-                onClick={() => setModalOpen(false)}
-                className="rounded-lg px-3 py-2 text-slate-500 hover:bg-slate-100"
-                aria-label="Close"
-              >
-                ✕
+        <Modal
+          wide
+          title={editing ? 'Edit vehicle' : 'Add vehicle'}
+          subtitle="Enter vehicle details and optionally assign an active driver."
+          onClose={() => setModalOpen(false)}
+          icon={<SvgIcon paths={["M3 7h12l3 4v7H3z", "M15 7v4h3", "M7 18a1.5 1.5 0 1 0 0 3", "M16 18a1.5 1.5 0 1 0 0 3"]} />}
+          footer={
+            <>
+              <button type="button" onClick={() => setModalOpen(false)} className={ghostButton}>Cancel</button>
+              <button type="submit" form="vehicle-form" disabled={saving} className={primaryButton}>
+                {saving ? 'Saving…' : editing ? 'Save changes' : 'Create vehicle'}
               </button>
-            </div>
-
-            <form onSubmit={saveVehicle} className="space-y-5 p-5">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className="text-sm font-medium text-slate-700">
-                  Registration number *
-                  <input
-                    required
-                    maxLength={20}
-                    value={form.registrationNumber}
-                    onChange={(e) => updateField('registrationNumber', e.target.value.toUpperCase())}
-                    className={inputClass}
-                    placeholder="KA01AB1234"
-                  />
-                </label>
-                <label className="text-sm font-medium text-slate-700">
-                  Make
-                  <input maxLength={80} value={form.make} onChange={(e) => updateField('make', e.target.value)} className={inputClass} />
-                </label>
-                <label className="text-sm font-medium text-slate-700">
-                  Model
-                  <input maxLength={80} value={form.model} onChange={(e) => updateField('model', e.target.value)} className={inputClass} />
-                </label>
-                <label className="text-sm font-medium text-slate-700">
-                  Year
-                  <input type="number" min={1900} max={new Date().getFullYear() + 1} step={1} value={form.year} onChange={(e) => updateField('year', e.target.value)} className={inputClass} />
-                </label>
-                <label className="text-sm font-medium text-slate-700">
-                  Capacity (kg)
-                  <input type="number" min={0} step="any" value={form.capacityKg} onChange={(e) => updateField('capacityKg', e.target.value)} className={inputClass} />
-                </label>
-                <label className="text-sm font-medium text-slate-700">
-                  Current odometer (km)
-                  <input type="number" min={0} step="any" value={form.currentOdometer} onChange={(e) => updateField('currentOdometer', e.target.value)} className={inputClass} />
-                </label>
-                <label className="text-sm font-medium text-slate-700 sm:col-span-2">
-                  Assign driver
-                  <select
-                    value={form.assignedDriverId}
-                    onChange={(e) => updateField('assignedDriverId', e.target.value)}
-                    className={inputClass}
-                  >
-                    <option value="">No driver assigned</option>
-                    {availableDrivers.map((driver) => (
-                      <option key={driver.id} value={driver.id}>
-                        {driver.user.name} — {driver.user.phone}
-                      </option>
-                    ))}
-                    {editing?.assignedDriver &&
-                      !availableDrivers.some((driver) => driver.id === editing.assignedDriver?.id) && (
-                        <option value={editing.assignedDriver.id}>
-                          {editing.assignedDriver.user.name} — current assignment
-                        </option>
-                      )}
+            </>
+          }
+        >
+          <form id="vehicle-form" onSubmit={saveVehicle} className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Registration number *">
+                <input required maxLength={20} value={form.registrationNumber} onChange={(e) => updateField('registrationNumber', e.target.value.toUpperCase())} className={inputClass} placeholder="KA01AB1234" />
+              </Field>
+              <Field label="Make">
+                <input maxLength={80} value={form.make} onChange={(e) => updateField('make', e.target.value)} className={inputClass} />
+              </Field>
+              <Field label="Model">
+                <input maxLength={80} value={form.model} onChange={(e) => updateField('model', e.target.value)} className={inputClass} />
+              </Field>
+              <Field label="Year">
+                <input type="number" min={1900} max={new Date().getFullYear() + 1} step={1} value={form.year} onChange={(e) => updateField('year', e.target.value)} className={inputClass} />
+              </Field>
+              <Field label="Capacity (kg)">
+                <input type="number" min={0} step="any" value={form.capacityKg} onChange={(e) => updateField('capacityKg', e.target.value)} className={inputClass} />
+              </Field>
+              <Field label="Current odometer (km)">
+                <input type="number" min={0} step="any" value={form.currentOdometer} onChange={(e) => updateField('currentOdometer', e.target.value)} className={inputClass} />
+              </Field>
+              <Field label="Assign driver" className="sm:col-span-2" hint="Only active drivers can be newly assigned.">
+                <select value={form.assignedDriverId} onChange={(e) => updateField('assignedDriverId', e.target.value)} className={inputClass}>
+                  <option value="">No driver assigned</option>
+                  {availableDrivers.map((driver) => (
+                    <option key={driver.id} value={driver.id}>{driver.user.name} — {driver.user.phone}</option>
+                  ))}
+                  {editing?.assignedDriver && !availableDrivers.some((d) => d.id === editing.assignedDriver?.id) && (
+                    <option value={editing.assignedDriver.id}>{editing.assignedDriver.user.name} — current assignment</option>
+                  )}
+                </select>
+              </Field>
+              {editing && (
+                <Field label="Vehicle status" className="sm:col-span-2">
+                  <select value={form.status} onChange={(e) => updateField('status', e.target.value as VehicleStatus)} className={inputClass}>
+                    <option value="ACTIVE">Active</option>
+                    <option value="INACTIVE">Inactive</option>
+                    <option value="MAINTENANCE">Maintenance</option>
                   </select>
-                  <span className="mt-1 block text-xs font-normal text-slate-400">
-                    Only active drivers can be newly assigned.
-                  </span>
-                </label>
-                {editing && (
-                  <label className="text-sm font-medium text-slate-700 sm:col-span-2">
-                    Vehicle status
-                    <select
-                      value={form.status}
-                      onChange={(e) => updateField('status', e.target.value as VehicleStatus)}
-                      className={inputClass}
-                    >
-                      <option value="ACTIVE">Active</option>
-                      <option value="INACTIVE">Inactive</option>
-                      <option value="MAINTENANCE">Maintenance</option>
-                    </select>
-                  </label>
-                )}
-              </div>
-
-              {formError && (
-                <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                  {formError}
-                </div>
+                </Field>
               )}
-
-              <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-                >
-                  {saving ? 'Saving...' : editing ? 'Save changes' : 'Create vehicle'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            </div>
+            <ErrorBanner message={formError} />
+          </form>
+        </Modal>
       )}
-    </main>
+    </section>
   );
 }

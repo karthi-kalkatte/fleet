@@ -1,11 +1,9 @@
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
-import { connection } from 'next/server';
 import { getCurrentAdmin } from '@/lib/server/auth';
 import ReportsClient from './reports-client';
 
 async function ProtectedReports() {
-  await connection();
   const user = await getCurrentAdmin();
 
   if (!user) redirect('/login');

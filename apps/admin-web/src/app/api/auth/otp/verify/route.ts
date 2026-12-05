@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import {
   backendUrl,
   clearAuthCookies,
+  PARTNER_ROLE,
+  VENDOR_ROLE,
   isAdminRole,
   isSameOrigin,
   setAuthCookies,
@@ -72,7 +74,12 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!isAdminRole(data.user.role) || data.user.status !== 'ACTIVE') {
+    if (
+      (!isAdminRole(data.user.role) &&
+        data.user.role !== PARTNER_ROLE &&
+        data.user.role !== VENDOR_ROLE) ||
+      data.user.status !== 'ACTIVE'
+    ) {
       await fetch(backendUrl('/auth/logout'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

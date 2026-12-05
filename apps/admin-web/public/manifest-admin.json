@@ -1,0 +1,49 @@
+{
+  "name": "FleetTrack Admin",
+  "short_name": "FT Admin",
+  "description": "FleetTrack fleet management and operations portal for administrators and managers.",
+  "start_url": "/dashboard",
+  "scope": "/dashboard",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0d1b2e",
+  "theme_color": "#0d1b2e",
+  "categories": ["business", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/icon-admin.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-admin.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Trips",
+      "short_name": "Trips",
+      "description": "Manage fleet trips",
+      "url": "/dashboard/trips",
+      "icons": [{ "src": "/icons/icon-admin.svg", "sizes": "any" }]
+    },
+    {
+      "name": "Live Tracking",
+      "short_name": "Tracking",
+      "description": "Track vehicles in real time",
+      "url": "/dashboard/live-tracking",
+      "icons": [{ "src": "/icons/icon-admin.svg", "sizes": "any" }]
+    },
+    {
+      "name": "Expenses",
+      "short_name": "Expenses",
+      "description": "Review and approve expenses",
+      "url": "/dashboard/expenses",
+      "icons": [{ "src": "/icons/icon-admin.svg", "sizes": "any" }]
+    }
+  ]
+}

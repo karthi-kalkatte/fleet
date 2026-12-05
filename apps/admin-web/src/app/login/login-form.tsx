@@ -71,7 +71,8 @@ export default function LoginForm() {
         throw new Error(data.message || 'OTP verification failed.');
       }
 
-      router.replace('/dashboard');
+      const landing = data.user?.role === 'PARTNER' ? '/partner' : data.user?.role === 'VENDOR' ? '/vendor' : '/dashboard';
+      router.replace(landing);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'OTP verification failed.');

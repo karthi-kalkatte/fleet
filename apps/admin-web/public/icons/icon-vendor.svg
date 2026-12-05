@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#0a2540"/>
+  <rect x="80" y="80" width="352" height="352" rx="48" fill="#103d6a"/>
+  <!-- Truck icon -->
+  <rect x="100" y="210" width="210" height="130" rx="12" fill="#0ea5e9"/>
+  <path d="M310 210 h60 l60 70 v60 H310 V210Z" fill="#0369a1"/>
+  <!-- Wheels -->
+  <circle cx="170" cy="345" r="30" fill="#0a2540"/>
+  <circle cx="170" cy="345" r="16" fill="#0ea5e9"/>
+  <circle cx="380" cy="345" r="30" fill="#0a2540"/>
+  <circle cx="380" cy="345" r="16" fill="#0ea5e9"/>
+  <!-- V lettermark -->
+  <path d="M125 225 L153 305 L181 225" stroke="white" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>

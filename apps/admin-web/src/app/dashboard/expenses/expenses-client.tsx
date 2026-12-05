@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { ErrorBanner, PageHeader, Paginator, SvgIcon, Tabs, headerButton, primaryButton, usePagination } from '@/components/ui';
 
 type Admin = {
   id: string;
@@ -42,7 +43,61 @@ type Expense = {
 
 type Filter = 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED';
 
-const filters: Filter[] = ['ALL', 'PENDING', 'APPROVED', 'REJECTED'];
+type Group = 'ALL' | 'TRUCK' | 'TRIP' | 'FUEL';
+
+const GROUP_CATEGORIES: Record<Exclude<Group, 'ALL'>, string[]> = {
+  TRUCK: ['REPAIR', 'MAINTENANCE'],
+  TRIP: ['TOLL', 'FOOD', 'LOADING', 'UNLOADING', 'PARKING', 'DRIVER_ADVANCE', 'OTHER'],
+  FUEL: ['FUEL'],
+};
+
+const CATEGORY_CARDS: {
+  key: Exclude<Group, 'ALL'>;
+  title: string;
+  desc: string;
+  paths: string[];
+  tile: string;
+}[] = [
+  {
+    key: 'TRUCK',
+    title: 'Truck expenses',
+    desc: 'Repairs and maintenance for vehicles',
+    paths: ['M3 7h12l3 4v7H3z', 'M15 7v4h3', 'M7 18a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z', 'M16 18a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z'],
+    tile: 'from-blue-400 to-indigo-600',
+  },
+  {
+    key: 'TRIP',
+    title: 'Trip expenses',
+    desc: 'Tolls, food, loading, parking and advances',
+    paths: ['M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z', 'M12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z'],
+    tile: 'from-emerald-400 to-teal-600',
+  },
+  {
+    key: 'FUEL',
+    title: 'Fuel',
+    desc: 'Diesel and fuel purchases on trips',
+    paths: ['M3 22V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v17', 'M3 22h12', 'M15 10h2a2 2 0 0 1 2 2v5a1 1 0 0 0 2 0V7l-3-3'],
+    tile: 'from-orange-400 to-amber-500',
+  },
+];
+
+const monthKeyOf = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
+
+const sumAmount = (rows: Expense[]) => rows.reduce((total, e) => total + Number(e.amount), 0);
+
+function buildMonthOptions() {
+  const now = new Date();
+  return Array.from({ length: 12 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    return {
+      key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`,
+      label: d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }),
+    };
+  });
+}
 
 function formatCurrency(amount: number | string, currency: string) {
   const value = Number(amount);
@@ -137,20 +192,56 @@ export default function ExpensesClient({ user }: { user: Admin }) {
     };
   }, [loadExpenses]);
 
-  const counts = useMemo(() => ({
-    total: expenses.length,
-    pending: expenses.filter((item) => item.status === 'PENDING').length,
-    approved: expenses.filter((item) => item.status === 'APPROVED').length,
-    rejected: expenses.filter((item) => item.status === 'REJECTED').length,
-    pendingAmount: expenses
-      .filter((item) => item.status === 'PENDING')
-      .reduce((total, item) => total + Number(item.amount), 0),
-  }), [expenses]);
+  const monthOptions = useMemo(() => buildMonthOptions(), []);
+  const [month, setMonth] = useState(monthOptions[0].key);
+  const [group, setGroup] = useState<Group>('ALL');
+
+  const monthExpenses = useMemo(
+    () => expenses.filter((e) => monthKeyOf(e.createdAt) === month),
+    [expenses, month],
+  );
+
+  const monthSummary = useMemo(() => {
+    const approved = monthExpenses.filter((e) => e.status === 'APPROVED');
+    const pending = monthExpenses.filter((e) => e.status === 'PENDING');
+    const rejected = monthExpenses.filter((e) => e.status === 'REJECTED');
+    return {
+      total: sumAmount(monthExpenses),
+      count: monthExpenses.length,
+      approved: sumAmount(approved),
+      approvedCount: approved.length,
+      pending: sumAmount(pending),
+      pendingCount: pending.length,
+      rejectedCount: rejected.length,
+      rejected: sumAmount(rejected),
+    };
+  }, [monthExpenses]);
+
+  const groupSummary = (key: Exclude<Group, 'ALL'>) => {
+    const rows = monthExpenses.filter((e) => GROUP_CATEGORIES[key].includes(e.category));
+    return {
+      total: sumAmount(rows),
+      count: rows.length,
+      pendingCount: rows.filter((e) => e.status === 'PENDING').length,
+    };
+  };
+
+  const groupExpenses = useMemo(
+    () => (group === 'ALL' ? monthExpenses : monthExpenses.filter((e) => GROUP_CATEGORIES[group].includes(e.category))),
+    [monthExpenses, group],
+  );
+
+  const statusCounts = useMemo(() => ({
+    ALL: groupExpenses.length,
+    PENDING: groupExpenses.filter((e) => e.status === 'PENDING').length,
+    APPROVED: groupExpenses.filter((e) => e.status === 'APPROVED').length,
+    REJECTED: groupExpenses.filter((e) => e.status === 'REJECTED').length,
+  }), [groupExpenses]);
 
   const visibleExpenses = useMemo(() => {
     const term = search.trim().toLowerCase();
 
-    return expenses.filter((expense) => {
+    return groupExpenses.filter((expense) => {
       const matchesFilter =
         filter === 'ALL' || expense.status === filter;
 
@@ -164,7 +255,9 @@ export default function ExpensesClient({ user }: { user: Admin }) {
 
       return matchesFilter && matchesSearch;
     });
-  }, [expenses, filter, search]);
+  }, [groupExpenses, filter, search]);
+
+  const expPage = usePagination(visibleExpenses, 25);
 
   async function reviewExpense(
     expense: Expense,
@@ -239,199 +332,193 @@ export default function ExpensesClient({ user }: { user: Admin }) {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50">
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <Link
-              href="/dashboard"
-              className="text-sm font-medium text-blue-600 hover:text-blue-700"
-            >
-              ← Dashboard
-            </Link>
-            <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900">
-              Expense management
-            </h1>
-            <p className="mt-1 text-sm text-slate-500">
-              Review driver expenses, receipts and reimbursement status.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => void loadExpenses(true)}
-            disabled={refreshing}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-50"
-          >
-            {refreshing ? 'Refreshing...' : '↻ Refresh'}
+    <section className="ft-page-enter mx-auto max-w-[1500px] space-y-6 px-4 py-6 sm:px-7 lg:px-8">
+      <PageHeader
+        eyebrow="Finance"
+        title="Expenses"
+        description="Driver expense submissions by category, with review, receipts and reimbursement status."
+        icon={<SvgIcon paths={['M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z', 'M14 2v6h6', 'M9 13h6', 'M9 17h4']} size={24} />}
+        action={
+          <button type="button" onClick={() => void loadExpenses(true)} disabled={refreshing} className={headerButton}>
+            {refreshing ? 'Refreshing…' : '↻ Refresh'}
           </button>
+        }
+      />
+
+      <ErrorBanner message={error} onRetry={() => void loadExpenses()} />
+
+      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 px-6 py-4">
+          <label className="flex items-center gap-3">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Month</span>
+            <select
+              value={month}
+              onChange={(e) => setMonth(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-blue-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            >
+              {monthOptions.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+            </select>
+          </label>
+          <Link href="/dashboard/reports" className={primaryButton}>View report</Link>
         </div>
 
-        {error && (
-          <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-            {error}
-          </div>
-        )}
-
-        <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 divide-x divide-slate-100 lg:grid-cols-4">
           {[
-            {
-              label: 'Total expenses',
-              value: counts.total.toString(),
-              detail: 'All submissions',
-            },
-            {
-              label: 'Pending review',
-              value: counts.pending.toString(),
-              detail: 'Awaiting a decision',
-            },
-            {
-              label: 'Approved',
-              value: counts.approved.toString(),
-              detail: 'Accepted submissions',
-            },
-            {
-              label: 'Pending amount',
-              value: formatCurrency(counts.pendingAmount, 'INR'),
-              detail: 'Amount awaiting review',
-            },
-          ].map((metric) => (
-            <div
-              key={metric.label}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
-            >
-              <p className="text-sm font-medium text-slate-500">
-                {metric.label}
-              </p>
-              <p className="mt-2 text-2xl font-bold text-slate-900">
-                {metric.value}
-              </p>
-              <p className="mt-1 text-xs text-slate-400">
-                {metric.detail}
-              </p>
+            { label: 'Total this month', value: formatCurrency(monthSummary.total, 'INR'), hint: `${monthSummary.count} submissions`, cls: 'text-slate-900' },
+            { label: 'Approved', value: formatCurrency(monthSummary.approved, 'INR'), hint: `${monthSummary.approvedCount} accepted`, cls: 'text-emerald-700' },
+            { label: 'Pending review', value: formatCurrency(monthSummary.pending, 'INR'), hint: `${monthSummary.pendingCount} awaiting a decision`, cls: 'text-amber-700' },
+            { label: 'Rejected', value: formatCurrency(monthSummary.rejected, 'INR'), hint: `${monthSummary.rejectedCount} declined`, cls: 'text-red-600' },
+          ].map((tile) => (
+            <div key={tile.label} className="px-6 py-4 text-center">
+              <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400">{tile.label}</p>
+              <p className={`mt-1.5 text-2xl font-extrabold ${tile.cls}`}>{tile.value}</p>
+              <p className="mt-0.5 text-[10px] text-slate-400">{tile.hint}</p>
             </div>
           ))}
         </div>
+      </div>
 
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-col gap-4 border-b border-slate-100 p-5 sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="grid gap-4 md:grid-cols-3">
+        {CATEGORY_CARDS.map((card) => {
+          const stats = groupSummary(card.key);
+          const isSelected = group === card.key;
+          return (
+            <button
+              key={card.key}
+              type="button"
+              onClick={() => { setGroup(isSelected ? 'ALL' : card.key); setFilter('ALL'); }}
+              className={`group relative flex flex-col overflow-hidden rounded-2xl border bg-white p-6 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
+                isSelected ? 'border-blue-400 ring-2 ring-blue-200' : 'border-slate-200/80'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${card.tile} shadow-sm`}>
+                  <SvgIcon paths={card.paths} size={26} className="text-white" />
+                </div>
+                <span className="text-right">
+                  <span className="block text-2xl font-extrabold text-slate-900">{formatCurrency(stats.total, 'INR')}</span>
+                  <span className="mt-0.5 block text-xs text-slate-400">{stats.count} this month</span>
+                </span>
+              </div>
+              <p className="mt-5 font-bold text-slate-900">{card.title}</p>
+              <p className="mt-1 text-xs text-slate-500">{card.desc}</p>
+              <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4 text-xs">
+                <span className={stats.pendingCount > 0 ? 'font-semibold text-amber-700' : 'text-slate-400'}>
+                  {stats.pendingCount > 0 ? `${stats.pendingCount} pending review` : 'Nothing pending'}
+                </span>
+                <span className={`font-bold ${isSelected ? 'text-blue-700' : 'text-slate-400 group-hover:text-blue-600'}`}>
+                  {isSelected ? 'Showing ✕' : 'View expenses →'}
+                </span>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+        <div className="flex flex-col gap-4 border-b border-slate-100 p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
               <div>
                 <h2 className="font-bold text-slate-900">
-                  Expense submissions
+                  {group === 'ALL' ? 'All expenses' : CATEGORY_CARDS.find((c) => c.key === group)?.title}
                 </h2>
-                <p className="mt-1 text-sm text-slate-500">
-                  {visibleExpenses.length} result(s)
-                </p>
+                <p className="mt-0.5 text-xs text-slate-500">{visibleExpenses.length} result(s) this month</p>
               </div>
-
-              <input
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search driver, trip, category..."
-                className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 sm:max-w-xs"
-              />
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {filters.map((item) => (
+              {group !== 'ALL' && (
                 <button
-                  key={item}
                   type="button"
-                  onClick={() => setFilter(item)}
-                  className={`rounded-full px-4 py-2 text-xs font-semibold transition ${
-                    filter === item
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
+                  onClick={() => setGroup('ALL')}
+                  className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-200"
                 >
-                  {item === 'ALL' ? 'All' : item}
-                  {item === 'PENDING' && ` (${counts.pending})`}
-                  {item === 'APPROVED' && ` (${counts.approved})`}
-                  {item === 'REJECTED' && ` (${counts.rejected})`}
+                  Clear filter ✕
                 </button>
-              ))}
+              )}
             </div>
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search driver, trip, category…"
+              className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 sm:max-w-xs"
+            />
           </div>
 
-          {loading ? (
-            <div className="p-12 text-center text-sm text-slate-500">
-              Loading expenses...
-            </div>
-          ) : visibleExpenses.length === 0 ? (
-            <div className="p-12 text-center">
-              <p className="font-semibold text-slate-700">
-                No expenses found
-              </p>
-              <p className="mt-1 text-sm text-slate-400">
-                Try another filter or search term.
-              </p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[850px] text-left text-sm">
-                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                  <tr>
-                    <th className="px-6 py-4 font-semibold">Driver / Trip</th>
-                    <th className="px-6 py-4 font-semibold">Category</th>
-                    <th className="px-6 py-4 font-semibold">Amount</th>
-                    <th className="px-6 py-4 font-semibold">Submitted</th>
-                    <th className="px-6 py-4 font-semibold">Status</th>
-                    <th className="px-6 py-4 text-right font-semibold">Action</th>
+          <Tabs<Filter>
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: 'ALL', label: 'All', count: statusCounts.ALL },
+              { value: 'PENDING', label: 'Pending', count: statusCounts.PENDING },
+              { value: 'APPROVED', label: 'Approved', count: statusCounts.APPROVED },
+              { value: 'REJECTED', label: 'Rejected', count: statusCounts.REJECTED },
+            ]}
+          />
+        </div>
+
+        {loading ? (
+          <div className="p-12 text-center text-sm text-slate-500">Loading expenses…</div>
+        ) : visibleExpenses.length === 0 ? (
+          <div className="p-12 text-center">
+            <p className="font-semibold text-slate-700">No expenses found</p>
+            <p className="mt-1 text-sm text-slate-400">
+              {monthExpenses.length === 0 ? 'Nothing was submitted in this month.' : 'Try another category, status or search term.'}
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[850px] text-left text-sm">
+              <thead className="border-b-2 border-slate-100 bg-slate-50 text-[11px] font-bold uppercase tracking-widest text-slate-400">
+                <tr>
+                  <th className="px-6 py-3.5">Driver / Trip</th>
+                  <th className="px-6 py-3.5">Category</th>
+                  <th className="px-6 py-3.5">Amount</th>
+                  <th className="px-6 py-3.5">Submitted</th>
+                  <th className="px-6 py-3.5">Status</th>
+                  <th className="px-6 py-3.5 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {expPage.slice.map((expense) => (
+                  <tr key={expense.id} onClick={() => { setSelected(expense); setActionError(''); }} className="cursor-pointer transition hover:bg-blue-50/40">
+                    <td className="px-6 py-3.5">
+                      <p className="font-semibold text-slate-900">{expense.submittedBy?.name || 'Unknown driver'}</p>
+                      <p className="mt-0.5 text-xs text-slate-500">{expense.trip?.tripNumber || 'Unknown trip'}</p>
+                    </td>
+                    <td className="px-6 py-3.5">
+                      <p className="font-medium capitalize text-slate-700">{expense.category.replaceAll('_', ' ').toLowerCase()}</p>
+                      {expense.description && (
+                        <p className="mt-0.5 max-w-xs truncate text-xs text-slate-400">{expense.description}</p>
+                      )}
+                    </td>
+                    <td className="px-6 py-3.5 font-bold text-slate-900">{formatCurrency(expense.amount, expense.currency)}</td>
+                    <td className="px-6 py-3.5 text-xs text-slate-500">{formatDate(expense.createdAt)}</td>
+                    <td className="px-6 py-3.5">
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusClasses(expense.status)}`}>
+                        {expense.status.toLowerCase()}
+                      </span>
+                    </td>
+                    <td className="px-6 py-3.5 text-right">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelected(expense);
+                          setActionError('');
+                        }}
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        View details
+                      </button>
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {visibleExpenses.map((expense) => (
-                    <tr key={expense.id} className="hover:bg-slate-50/70">
-                      <td className="px-6 py-4">
-                        <p className="font-semibold text-slate-900">
-                          {expense.submittedBy?.name || 'Unknown driver'}
-                        </p>
-                        <p className="mt-1 text-xs text-slate-500">
-                          {expense.trip?.tripNumber || 'Unknown trip'}
-                        </p>
-                      </td>
-                      <td className="px-6 py-4">
-                        <p className="font-medium text-slate-700">
-                          {expense.category.replaceAll('_', ' ')}
-                        </p>
-                        {expense.description && (
-                          <p className="mt-1 max-w-xs truncate text-xs text-slate-400">
-                            {expense.description}
-                          </p>
-                        )}
-                      </td>
-                      <td className="px-6 py-4 font-semibold text-slate-900">
-                        {formatCurrency(expense.amount, expense.currency)}
-                      </td>
-                      <td className="px-6 py-4 text-slate-500">
-                        {formatDate(expense.createdAt)}
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${statusClasses(expense.status)}`}>
-                          {expense.status}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 text-right">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelected(expense);
-                            setActionError('');
-                          }}
-                          className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                        >
-                          View details
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <Paginator page={expPage.page} totalPages={expPage.totalPages} total={expPage.total} pageSize={25} onPage={expPage.setPage} />
+      </section>
 
         {selected && (
           <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4">
@@ -628,7 +715,6 @@ export default function ExpensesClient({ user }: { user: Admin }) {
             </div>
           </div>
         )}
-      </div>
-    </main>
+    </section>
   );
 }

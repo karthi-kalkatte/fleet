@@ -1,13 +1,19 @@
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
-import { getCurrentAdmin } from '@/lib/server/auth';
+import { getCurrentAdmin, getCurrentPartner, getCurrentVendor } from '@/lib/server/auth';
 import LoginForm from './login-form';
 
 async function LoginContent() {
-  const user = await getCurrentAdmin();
-
-  if (user) {
+  if (await getCurrentAdmin()) {
     redirect('/dashboard');
+  }
+
+  if (await getCurrentPartner()) {
+    redirect('/partner');
+  }
+
+  if (await getCurrentVendor()) {
+    redirect('/vendor');
   }
 
   return <LoginForm />;

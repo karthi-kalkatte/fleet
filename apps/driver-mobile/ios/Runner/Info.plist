@@ -4,6 +4,25 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<!-- Location permissions — required by geolocator for trip tracking -->
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>FleetTrack needs your location to track your active trip and report your position to the fleet manager.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>FleetTrack needs your location in the background so trip tracking continues when you switch apps or lock your phone.</string>
+	<key>NSLocationAlwaysUsageDescription</key>
+	<string>FleetTrack needs your location in the background so trip tracking continues when you switch apps or lock your phone.</string>
+	<!-- Camera and photo library — required by image_picker for receipts and odometer photos -->
+	<key>NSCameraUsageDescription</key>
+	<string>FleetTrack needs camera access to let you photograph receipts and odometer readings.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>FleetTrack needs access to your photo library to attach existing photos to expenses and trips.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>FleetTrack may save photos to your library when you capture receipts or odometer images.</string>
+	<!-- Background location for active trip tracking -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

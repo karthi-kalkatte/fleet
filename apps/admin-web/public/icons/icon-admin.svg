@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#0d1b2e"/>
+  <rect x="80" y="80" width="352" height="352" rx="48" fill="#162e55"/>
+  <!-- Fleet truck icon -->
+  <rect x="100" y="210" width="210" height="130" rx="12" fill="#2563eb"/>
+  <path d="M310 210 h60 l60 70 v60 H310 V210Z" fill="#1e4aa8"/>
+  <!-- Wheels -->
+  <circle cx="170" cy="345" r="30" fill="#0d1b2e"/>
+  <circle cx="170" cy="345" r="16" fill="#2563eb"/>
+  <circle cx="380" cy="345" r="30" fill="#0d1b2e"/>
+  <circle cx="380" cy="345" r="16" fill="#2563eb"/>
+  <!-- F lettermark -->
+  <rect x="128" y="225" width="12" height="80" rx="4" fill="white"/>
+  <rect x="128" y="225" width="52" height="12" rx="4" fill="white"/>
+  <rect x="128" y="258" width="38" height="10" rx="4" fill="white"/>
+</svg>
